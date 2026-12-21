@@ -750,6 +750,11 @@ body #appsPanel { top:72px; bottom:auto; right:max(16px, calc((100vw - var(--hub
 .bm-help p { margin:0; }
 .bm-help kbd { padding:1px 5px; border:1px solid var(--line-strong); border-radius:4px; font:600 11px ui-monospace, Consolas, monospace; }
 </style>
+<style id="hub-touch">
+.touch-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.touch-row .theme-btn { gap:4px; }
+.touch-row .theme-btn small { font-size:11px; font-weight:500; color:var(--muted); }
+</style>
 </head>
 <body class="min-h-screen flex flex-col antialiased relative">
 
@@ -1845,6 +1850,15 @@ body #appsPanel { top:72px; bottom:auto; right:max(16px, calc((100vw - var(--hub
                             </button>
                         </div>
                     </div>
+                    <div class="settings-section">
+                        <span class="settings-label">On-screen controls</span>
+                        <p class="settings-hint">Buttons, a joystick or a d-pad drawn over games that need a keyboard, so they work on a phone or tablet.</p>
+                        <div class="touch-row">
+                            <button type="button" class="theme-btn" data-touch-choice="auto" onclick="setTouchControlsMode('auto')">Auto<small>Touch screens</small></button>
+                            <button type="button" class="theme-btn" data-touch-choice="always" onclick="setTouchControlsMode('always')">Always<small>Every device</small></button>
+                            <button type="button" class="theme-btn" data-touch-choice="off" onclick="setTouchControlsMode('off')">Off<small>Never</small></button>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="settings-tab-panel" id="settingsPanelPanic" role="tabpanel" aria-labelledby="settingsTabPanic" hidden>
@@ -1966,6 +1980,11 @@ body #appsPanel { top:72px; bottom:auto; right:max(16px, calc((100vw - var(--hub
     doc.title = "Null's Arcade · " + (safeTitle ? 'Loading ' + safeTitle : 'Loading game');
     doc.documentElement.style.cssText = 'height:100%;margin:0;background:#080909';
     doc.body.style.cssText = 'height:100%;margin:0;overflow:hidden';
+    // phones lay out a page with no viewport tag like a desktop page, which zooms and crops the game
+    const viewport = doc.createElement('meta');
+    viewport.name = 'viewport';
+    viewport.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
+    (doc.head || doc.documentElement).appendChild(viewport);
 
     const logoUrl = new URL('assets/nulls-hub-logo.png', window.location.href).href;
     const styleEl = doc.createElement('style');
@@ -2029,6 +2048,30 @@ body #appsPanel { top:72px; bottom:auto; right:max(16px, calc((100vw - var(--hub
         } catch (e) { /* cross-origin: panic key just won't apply here */ }
     };
     frame.addEventListener('load', injectPanic);
+
+    // On phones and tablets, add on-screen controls to the game (see touch-controls.js).
+    // Done on every load, so it is back after the game reloads itself.
+    const touchUrl = new URL('touch-controls.js', window.location.href).href;
+    frame.addEventListener('load', function () {
+        if (touchControlsMode() === 'off') return;
+        try {
+            const gameDoc = frame.contentDocument;
+            if (!gameDoc || gameDoc.querySelector('script[data-null-touch]')) return;
+            const script = gameDoc.createElement('script');
+            script.src = touchUrl;
+            script.setAttribute('data-null-touch', '');
+            (gameDoc.head || gameDoc.documentElement).appendChild(script);
+        } catch (e) { /* cross-origin game: it keeps its own controls */ }
+    });
+}
+
+// On-screen controls for games: auto (touch screens only), always, or off.
+function touchControlsMode() {
+    try { return localStorage.getItem('nullhub_touch') || 'auto'; } catch (e) { return 'auto'; }
+}
+function setTouchControlsMode(mode) {
+    try { localStorage.setItem('nullhub_touch', mode); } catch (e) {}
+    document.querySelectorAll('[data-touch-choice]').forEach(b => b.classList.toggle('active', b.getAttribute('data-touch-choice') === mode));
 }
 
 // ===== TikTok launcher =====
@@ -2073,6 +2116,10 @@ function launchTikTok() {
             blankTab.document.title = document.title;
             blankTab.document.documentElement.style.cssText = 'height:100%;margin:0;background:#080909';
             blankTab.document.body.style.cssText = 'height:100%;margin:0;overflow:hidden';
+            const viewport = blankTab.document.createElement('meta');
+            viewport.name = 'viewport';
+            viewport.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
+            (blankTab.document.head || blankTab.document.documentElement).appendChild(viewport);
 
             const frame = blankTab.document.createElement('iframe');
             frame.title = document.title;
@@ -2306,6 +2353,7 @@ function launchTikTok() {
             const body =
                 '(function(){var u=' + q(hub) + ',t=' + q(title) + ',i=' + q(icon) + ';' +
                 'function f(w){var d=w.document;d.title=t;var l=d.createElement("link");l.rel="icon";l.href=i;(d.head||d.documentElement).appendChild(l);' +
+                'var m=d.createElement("meta");m.name="viewport";m.content="width=device-width, initial-scale=1, viewport-fit=cover";(d.head||d.documentElement).appendChild(m);' +
                 'd.documentElement.style.cssText="height:100%;margin:0;background:#080909";d.body.style.cssText="height:100%;margin:0;overflow:hidden";' +
                 'var e=d.createElement("iframe");e.src=u;e.title=t;e.allow="autoplay; fullscreen; gamepad; pointer-lock; microphone; clipboard-read; clipboard-write; display-capture";' +
                 'e.style.cssText="position:fixed;inset:0;width:100%;height:100%;border:0;display:block";d.body.appendChild(e)}' +
@@ -2431,6 +2479,7 @@ function launchTikTok() {
             if (toggle) toggle.checked = getPanicEnabled();
             renderPanicKeyLabel();
             refreshDisguiseUI();
+            setTouchControlsMode(touchControlsMode());
         }
 
         function renderPanicKeyLabel() {
