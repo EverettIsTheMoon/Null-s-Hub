@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="en" class="dark" data-theme="glass">
+<html lang="en" class="dark" data-theme="liquid">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Null's Hub</title>
     <link rel="icon" type="image/png" href="assets/nulls-hub-logo-tab.png">
     <link rel="shortcut icon" type="image/png" href="assets/nulls-hub-logo-tab.png">
+    <script>try{var t=localStorage.getItem('nullhub_theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -525,41 +526,267 @@ nav[class*="text-slate"] { color: var(--nav-color); }
 
 
 
+
+<style id="hub-polish">
+/* ===== Null's Hub: clean layout (header, hero, filter bar, cards, footer) ===== */
+:root { --hub-max:1280px; --hub-pad:32px; --hub-font:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { font-family:var(--hub-font); -webkit-font-smoothing:antialiased; }
+[data-theme] .site-note, [data-theme] .marquee { display:none !important; }
+
+/* header */
+.hub-header { position:sticky; top:0; z-index:60; background:color-mix(in srgb, var(--panel) 84%, transparent); -webkit-backdrop-filter:saturate(1.5) blur(14px); backdrop-filter:saturate(1.5) blur(14px); border-bottom:1px solid var(--line); }
+.hub-header-inner { max-width:var(--hub-max); margin:0 auto; padding:0 var(--hub-pad); height:64px; display:flex; align-items:center; gap:24px; }
+.hub-brand { display:flex; align-items:center; gap:10px; color:var(--text-strong); text-decoration:none; flex-shrink:0; }
+.hub-brand img { width:36px; height:36px; border-radius:10px; object-fit:cover; background:var(--logo-bg); box-shadow:0 0 0 1px var(--line), 0 2px 6px rgba(0,0,0,.12); }
+.hub-brand strong { display:block; font:700 16px/1.1 var(--hub-font); letter-spacing:-.015em; }
+.hub-brand small { display:block; margin-top:3px; font:500 11px/1 var(--hub-font); color:var(--muted); }
+.hub-search { position:relative; flex:1; max-width:440px; margin:0 auto; }
+.hub-search svg { position:absolute; left:13px; top:50%; transform:translateY(-50%); color:var(--muted); pointer-events:none; }
+.hub-search input { width:100%; height:40px; padding:0 40px 0 40px; border-radius:10px; border:1px solid var(--input-border); background:var(--bg); color:var(--text); font:500 14px/1 var(--hub-font); outline:none; transition:border-color .15s, box-shadow .15s, background .15s; }
+.hub-search input:hover { border-color:var(--line-strong); }
+.hub-search input:focus { border-color:var(--amber); background:var(--panel); box-shadow:0 0 0 4px color-mix(in srgb, var(--amber) 18%, transparent); }
+.hub-search input::-webkit-search-cancel-button { cursor:pointer; }
+.hub-search kbd { position:absolute; right:10px; top:50%; transform:translateY(-50%); min-width:22px; height:22px; display:grid; place-items:center; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--muted); font:600 11px/1 ui-monospace, Consolas, monospace; pointer-events:none; }
+.hub-search input:focus ~ kbd, .hub-search input:not(:placeholder-shown) ~ kbd { display:none; }
+.hub-nav { display:flex; align-items:center; gap:2px; flex-shrink:0; }
+.hub-nav a, .hub-nav button, .hub-nav #appsLauncher, .hub-nav #creditsLauncher {
+  position:static; display:inline-flex; align-items:center; gap:7px; height:38px; min-width:0; min-height:0; padding:0 12px; margin:0;
+  border:0; border-radius:9px; background:transparent; box-shadow:none; transform:none;
+  color:var(--nav-color); font:600 13px/1 var(--hub-font); letter-spacing:0; text-decoration:none; cursor:pointer; transition:background .15s, color .15s;
+}
+.hub-nav a:hover, .hub-nav button:hover, .hub-nav #appsLauncher:hover, .hub-nav #creditsLauncher:hover, .hub-nav #appsLauncher[aria-expanded="true"] { background:var(--btn-hover-bg); color:var(--nav-hover); transform:none; box-shadow:none; }
+.hub-nav .hub-icon { width:38px; padding:0; justify-content:center; }
+.hub-nav :focus-visible { outline:2px solid var(--amber-focus); outline-offset:2px; }
+.hub-sep { width:1px; height:22px; margin:0 6px; background:var(--line); }
+body #appsPanel { top:72px; bottom:auto; right:max(16px, calc((100vw - var(--hub-max)) / 2 + var(--hub-pad))); border-radius:14px; box-shadow:0 18px 50px rgba(0,0,0,.2); }
+
+/* hero */
+.catalog-hero { grid-template-columns:1.35fr .65fr; gap:40px; padding:16px 0 36px; margin:0; border-bottom:0; }
+.eyebrow { display:inline-flex; align-items:center; gap:8px; margin:0 0 16px; padding:6px 12px 6px 10px; border:1px solid var(--line); border-radius:999px; background:var(--panel); color:var(--text-soft); font:600 12px/1 var(--hub-font); letter-spacing:0; text-transform:none; }
+.live-dot { width:7px; height:7px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.18); }
+.hero-title { margin:0 0 14px; font:800 clamp(34px, 4.6vw, 56px)/1.02 var(--hub-font); letter-spacing:-.04em; }
+.hero-copy-text { margin:0 0 24px; max-width:470px; font-size:16px; line-height:1.6; }
+.btn { display:inline-flex; align-items:center; height:44px; padding:0 20px; border-radius:11px; font:600 14px/1 var(--hub-font); text-decoration:none; }
+.btn-amber { box-shadow:0 6px 16px color-mix(in srgb, var(--amber-strong) 30%, transparent); }
+.hero-stats { display:flex; flex-wrap:wrap; gap:8px 26px; margin:26px 0 0; padding:0; list-style:none; color:var(--muted); font:500 13px/1.3 var(--hub-font); }
+.hero-stats strong { color:var(--text-strong); font-weight:700; margin-right:4px; }
+[data-theme] .hero-art { min-height:200px; padding:26px 28px; border:1px solid var(--line); border-radius:18px; color:var(--text-strong); box-shadow:0 1px 2px rgba(0,0,0,.05);
+  background:radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--amber) 16%, transparent), transparent 60%), var(--panel); }
+.shelf-note-count { top:22px; right:24px; padding:4px 8px; border:1px solid var(--line); border-radius:999px; font:700 10px/1 ui-monospace, Consolas, monospace; }
+.shelf-note-kicker { font:600 11px/1.4 var(--hub-font); letter-spacing:.08em; color:var(--amber); }
+.shelf-note-title { font:800 24px/1.15 var(--hub-font); letter-spacing:-.025em; }
+.shelf-note-copy { font-size:14px; }
+
+/* filter bar */
+#categories { position:sticky; top:64px; z-index:30; flex-wrap:nowrap; gap:8px; margin:0 0 24px; padding:12px 0; overflow-x:auto; scrollbar-width:none; background:var(--bg); border-bottom:1px solid var(--line); }
+#categories::-webkit-scrollbar { display:none; }
+.category-pill { flex-shrink:0; height:34px; padding:0 15px !important; border-radius:999px !important; border:1px solid var(--line) !important; background:var(--panel) !important; color:var(--text-soft) !important; font:500 13px/1 var(--hub-font) !important; white-space:nowrap; transition:background .15s, color .15s, border-color .15s !important; }
+.category-pill:hover { border-color:var(--line-strong) !important; color:var(--text-strong) !important; }
+.category-pill.active { background:var(--text-strong) !important; border-color:var(--text-strong) !important; color:var(--bg) !important; }
+#categories > span.ml-auto { flex-shrink:0; padding-left:12px; }
+#gameCount { font:600 12px/1 var(--hub-font); color:var(--muted); }
+
+.grid-head { display:flex; align-items:baseline; justify-content:space-between; margin:0 0 16px; }
+.grid-head h2 { margin:0; font:700 20px/1.2 var(--hub-font); letter-spacing:-.02em; color:var(--text-strong); }
+#categories { margin-bottom:22px; }
+/* game grid and cards: picture, then the name and type under it */
+#gameGrid { max-width:none; grid-template-columns:repeat(auto-fill, minmax(164px, 1fr)); gap:26px 18px; }
+[data-theme] .catalog-card { aspect-ratio:auto; overflow:visible; background:transparent; border:0; border-radius:16px; box-shadow:none; transition:transform .2s ease; }
+[data-theme] .catalog-card:hover { transform:translateY(-4px); border:0; box-shadow:none; }
+.card-thumb { position:relative; inset:auto; aspect-ratio:1; height:auto; border-radius:16px; background:var(--thumb-bg); box-shadow:0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); transition:box-shadow .2s ease; }
+.card-thumb::after { box-shadow:inset 0 0 0 1px rgba(255,255,255,.06); border-radius:inherit; }
+.catalog-card:hover .card-thumb { box-shadow:0 14px 30px rgba(0,0,0,.2), 0 0 0 2px var(--amber); }
+.card-thumb img, .card-thumb svg { transition:transform .35s ease; }
+.catalog-card:hover .card-thumb img, .catalog-card:hover .card-thumb svg { transform:scale(1.045); }
+.card-thumb::before { content:"▶"; position:absolute; z-index:2; right:10px; bottom:10px; width:34px; height:34px; display:grid; place-items:center; padding-left:2px; border-radius:50%; background:rgba(255,255,255,.95); color:#111; font-size:12px; box-shadow:0 4px 14px rgba(0,0,0,.3); opacity:0; transform:translateY(6px) scale(.9); transition:opacity .2s, transform .2s; pointer-events:none; }
+.catalog-card:hover .card-thumb::before, .catalog-card:focus-within .card-thumb::before { opacity:1; transform:none; }
+[data-theme] .card-body { position:static; display:block; padding:11px 2px 0; text-align:left; opacity:1; visibility:visible; background:none !important; }
+.catalog-card .card-title, .catalog-card .card-title.scp-title, .catalog-card .card-title.zombie-title { width:auto; margin:0; font:600 14.5px/1.3 var(--hub-font) !important; letter-spacing:-.01em; color:var(--text-strong); text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.catalog-card .card-body .card-cat { display:block; margin-top:4px; padding:0; font:500 12.5px/1.2 var(--hub-font); letter-spacing:0; text-transform:none; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.catalog-card .card-body .card-tag { display:none !important; }
+.card-play { border-radius:16px; }
+.card-play:focus-visible { outline:3px solid var(--amber-focus); outline-offset:3px; }
+.thumb-fallback { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:12px; text-align:center;
+  background:linear-gradient(145deg, color-mix(in srgb, var(--amber) 30%, var(--panel)), color-mix(in srgb, var(--teal) 25%, var(--bg))); color:var(--text-strong); }
+.thumb-fallback span { font:800 42px/1 var(--hub-font); letter-spacing:-.04em; }
+.thumb-fallback small { font:600 12px/1.2 var(--hub-font); color:var(--text-soft); }
+#noResults { padding:72px 0; }
+
+/* the old scroll pop-up becomes the badge in the hero */
+#scrollMessage { display:none !important; }
+
+/* footer */
+.hub-footer { margin-top:24px; border-top:1px solid var(--line); background:var(--footer-bg); color:var(--muted); }
+.hub-footer-inner { max-width:var(--hub-max); margin:0 auto; padding:28px var(--hub-pad); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:18px 32px; }
+.hub-footer-brand { display:flex; align-items:center; gap:10px; }
+.hub-footer-brand img { width:30px; height:30px; border-radius:8px; object-fit:cover; box-shadow:0 0 0 1px var(--line); }
+.hub-footer-brand strong { display:block; color:var(--text-strong); font:700 14px/1.2 var(--hub-font); }
+.hub-footer-brand small { display:block; font:500 12px/1.3 var(--hub-font); color:var(--muted); }
+.hub-footer-links { display:flex; flex-wrap:wrap; gap:4px 20px; }
+.hub-footer-links a, .hub-footer-links button { padding:0; border:0; background:none; color:var(--text-soft); font:500 13px/1.6 var(--hub-font); text-decoration:none; cursor:pointer; }
+.hub-footer-links a:hover, .hub-footer-links button:hover { color:var(--amber); }
+.hub-footer-copy { flex-basis:100%; margin:0; padding-top:16px; border-top:1px solid var(--line); font:500 12px/1.5 var(--hub-font); }
+
+/* smaller screens */
+@media (max-width:1024px) { :root { --hub-pad:24px; } .hub-label { display:none; } .hub-nav a, .hub-nav button, .hub-nav #appsLauncher, .hub-nav #creditsLauncher { width:38px; padding:0; justify-content:center; } }
+@media (max-width:760px) {
+  :root { --hub-pad:16px; }
+  .hub-header-inner { flex-wrap:wrap; height:auto; padding-top:10px; padding-bottom:10px; gap:10px 12px; }
+  .hub-brand small { display:none; }
+  .hub-nav { margin-left:auto; }
+  .hub-search { order:3; flex-basis:100%; max-width:none; }
+  .hub-search kbd { display:none; }
+  .hub-sep { display:none; }
+  body #appsPanel { top:112px; }
+  .catalog-hero { grid-template-columns:1fr; gap:22px; padding:28px 0 24px; }
+  #categories { top:0; position:relative; margin-bottom:18px; }
+  #gameGrid { grid-template-columns:repeat(2, minmax(0,1fr)); gap:20px 12px; }
+  .hub-footer-inner { flex-direction:column; align-items:flex-start; }
+}
+@media (hover:none) { .card-thumb::before { opacity:1; transform:none; width:30px; height:30px; font-size:11px; } }
+</style>
+
+<style id="hub-liquid">
+/* ===== Liquid Glass (light) and Liquid Dark ===== */
+[data-theme="liquid"] {
+  color-scheme:light;
+  --bg:#edf0f7; --panel:rgba(255,255,255,.62); --line:rgba(28,39,64,.10); --amber:#3a67f2; --teal:#8a63f2; --muted:#5d6880;
+  --text:#1d2538; --text-strong:#0e1527; --text-soft:#465169;
+  --amber-strong:#3461f0; --amber-strong-hover:#2450dc; --amber-border:rgba(58,103,242,.5); --amber-light:#5b84f7; --amber-focus:#3a67f2;
+  --hero-bg:rgba(255,255,255,.5); --note-bg:rgba(255,255,255,.5); --note-text:#465169; --footer-bg:rgba(255,255,255,.4); --thumb-bg:rgba(255,255,255,.5);
+  --btn-hover-bg:rgba(255,255,255,.75); --input-border:rgba(255,255,255,.9); --line-strong:rgba(28,39,64,.18); --btn-border:rgba(255,255,255,.9);
+  --nav-idle:#465169; --pill-hover-border:rgba(28,39,64,.2); --shelf-count:#5d6880; --nav-color:#1d2538; --nav-hover:#0e1527;
+  --logo-bg:#fff; --btn-amber-text:#fff; --btn-text:#1d2538; --btn-hover-text:#0e1527; --pill-hover-text:#0e1527;
+  --glass:rgba(255,255,255,.48); --glass-edge:rgba(255,255,255,.88);
+  --glass-hi:inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 1px rgba(255,255,255,.35), inset 0 0 0 .5px rgba(255,255,255,.4);
+  --glass-shadow:0 8px 30px rgba(36,52,96,.12);
+  --sheen:linear-gradient(180deg, rgba(255,255,255,.42), rgba(255,255,255,.06) 55%, rgba(255,255,255,.18));
+  --blob1:rgba(100,142,255,.72); --blob2:rgba(250,140,200,.62); --blob3:rgba(95,220,198,.6); --blob4:rgba(172,140,255,.62);
+}
+[data-theme="liquid-dark"] {
+  color-scheme:dark;
+  --bg:#06080f; --panel:rgba(26,31,48,.62); --line:rgba(255,255,255,.08); --amber:#86a8ff; --teal:#b197fc; --muted:#8c95aa;
+  --text:#e5e8f2; --text-strong:#f8f9fd; --text-soft:#aeb5c8;
+  --amber-strong:#4d78ff; --amber-strong-hover:#3b66f0; --amber-border:rgba(134,168,255,.55); --amber-light:#a3bdff; --amber-focus:#a3bdff;
+  --hero-bg:rgba(26,31,48,.5); --note-bg:rgba(26,31,48,.5); --note-text:#aeb5c8; --footer-bg:rgba(14,18,30,.45); --thumb-bg:rgba(255,255,255,.05);
+  --btn-hover-bg:rgba(255,255,255,.09); --input-border:rgba(255,255,255,.12); --line-strong:rgba(255,255,255,.18); --btn-border:rgba(255,255,255,.14);
+  --nav-idle:#aeb5c8; --pill-hover-border:rgba(255,255,255,.22); --shelf-count:#8c95aa; --nav-color:#d9deec; --nav-hover:#fff;
+  --logo-bg:#fff; --btn-amber-text:#fff; --btn-text:#d9deec; --btn-hover-text:#fff; --pill-hover-text:#fff;
+  --glass:rgba(30,36,56,.42); --glass-edge:rgba(255,255,255,.13);
+  --glass-hi:inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 1px rgba(255,255,255,.04), inset 0 0 0 .5px rgba(255,255,255,.05);
+  --glass-shadow:0 10px 36px rgba(0,0,0,.45);
+  --sheen:linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,0) 55%, rgba(255,255,255,.03));
+  --blob1:rgba(46,84,220,.55); --blob2:rgba(140,44,160,.45); --blob3:rgba(12,120,112,.42); --blob4:rgba(88,52,200,.45);
+}
+/* the colour that shows through the glass: soft blobs that drift very slowly */
+[data-theme^="liquid"] body { background:var(--bg); }
+[data-theme^="liquid"] body::after {
+  content:""; position:fixed; inset:-15%; z-index:-1; pointer-events:none;
+  background:
+    radial-gradient(34vmax 34vmax at 12% 14%, var(--blob1), transparent 62%),
+    radial-gradient(30vmax 30vmax at 90% 10%, var(--blob2), transparent 62%),
+    radial-gradient(36vmax 36vmax at 82% 86%, var(--blob3), transparent 62%),
+    radial-gradient(32vmax 32vmax at 14% 88%, var(--blob4), transparent 62%);
+  filter:blur(10px); animation:liquidDrift 48s ease-in-out infinite alternate;
+}
+@keyframes liquidDrift { 0% { transform:translate3d(0,0,0) rotate(0deg) scale(1); } 50% { transform:translate3d(3%,-2%,0) rotate(8deg) scale(1.06); } 100% { transform:translate3d(-3%,3%,0) rotate(-6deg) scale(1.02); } }
+@media (prefers-reduced-motion:reduce) { [data-theme^="liquid"] body::after { animation:none; } }
+
+/* frosted panels: blur what's behind, a bright edge, a light sheen on top */
+[data-theme^="liquid"] :where(.hub-header, .category-pill, .hub-search input, .hero-art, .eyebrow, .btn:not(.btn-amber), .settings-panel, .hub-footer, .apps-entry, .theme-btn, .disguise-option, .hub-search kbd) {
+  background:var(--sheen), var(--glass) !important;
+  -webkit-backdrop-filter:blur(24px) saturate(185%); backdrop-filter:blur(24px) saturate(185%);
+  border:1px solid var(--glass-edge) !important;
+  box-shadow:var(--glass-hi), var(--glass-shadow) !important;
+}
+[data-theme^="liquid"] body #appsPanel {
+  background:var(--sheen), var(--glass); -webkit-backdrop-filter:blur(28px) saturate(185%); backdrop-filter:blur(28px) saturate(185%);
+  border:1px solid var(--glass-edge); box-shadow:var(--glass-hi), 0 20px 60px rgba(0,0,0,.22);
+}
+[data-theme^="liquid"] .hub-header { border-width:0 0 1px !important; box-shadow:var(--glass-hi), 0 4px 24px rgba(0,0,0,.06) !important; }
+[data-theme^="liquid"] .hub-footer { border-width:1px 0 0 !important; }
+[data-theme^="liquid"] .hub-search kbd { box-shadow:var(--glass-hi) !important; }
+[data-theme^="liquid"] .category-pill, [data-theme^="liquid"] .eyebrow, [data-theme^="liquid"] .btn:not(.btn-amber), [data-theme^="liquid"] .hub-search input { box-shadow:var(--glass-hi), 0 2px 10px rgba(0,0,0,.06) !important; }
+[data-theme^="liquid"] .category-pill.active { background:var(--text-strong) !important; border-color:transparent !important; color:var(--bg) !important; box-shadow:0 4px 14px rgba(0,0,0,.18) !important; }
+[data-theme^="liquid"] .category-pill:hover:not(.active) { background:var(--sheen), var(--btn-hover-bg) !important; }
+[data-theme^="liquid"] #categories { background:transparent; border-bottom-color:var(--line); }
+[data-theme^="liquid"] .hub-nav a:hover, [data-theme^="liquid"] .hub-nav button:hover, [data-theme^="liquid"] .hub-nav #appsLauncher[aria-expanded="true"] { background:var(--btn-hover-bg); box-shadow:var(--glass-hi); }
+[data-theme^="liquid"] .hero-art { background:radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--amber) 22%, transparent), transparent 60%), var(--sheen), var(--glass) !important; border-radius:22px; }
+[data-theme^="liquid"] .btn-amber { background:linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,0) 60%), var(--amber-strong); border-color:rgba(255,255,255,.35); box-shadow:inset 0 1px 0 rgba(255,255,255,.45), 0 8px 22px color-mix(in srgb, var(--amber-strong) 40%, transparent); }
+[data-theme^="liquid"] .btn-amber:hover { background:linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,255,255,0) 60%), var(--amber-strong-hover); }
+[data-theme^="liquid"] .card-thumb { box-shadow:0 0 0 1px var(--glass-edge), 0 6px 20px rgba(20,30,60,.14); }
+[data-theme^="liquid"] .card-thumb::after { box-shadow:inset 0 1px 0 rgba(255,255,255,.35), inset 0 0 0 1px rgba(255,255,255,.1); }
+[data-theme^="liquid"] .catalog-card:hover .card-thumb { box-shadow:0 0 0 2px var(--amber), 0 16px 34px rgba(20,30,60,.25); }
+[data-theme^="liquid"] .card-thumb::before { background:rgba(255,255,255,.7); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); box-shadow:inset 0 1px 0 #fff, 0 4px 14px rgba(0,0,0,.25); }
+[data-theme^="liquid"] .settings-overlay { background:rgba(10,14,25,.28); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
+[data-theme^="liquid"] .settings-panel { border-top:1px solid var(--glass-edge) !important; border-radius:20px; }
+[data-theme^="liquid"] .shelf-note-count { background:var(--glass); }
+
+/* the sun / moon switch */
+.hub-theme .i-sun { display:none; }
+[data-theme="liquid-dark"] .hub-theme .i-sun, [data-theme="dark"] .hub-theme .i-sun, [data-theme="blue"] .hub-theme .i-sun { display:block; }
+[data-theme="liquid-dark"] .hub-theme .i-moon, [data-theme="dark"] .hub-theme .i-moon, [data-theme="blue"] .hub-theme .i-moon { display:none; }
+.hub-theme svg { transition:transform .35s ease; }
+.hub-theme:hover svg { transform:rotate(-20deg); }
+
+/* picker: six looks, three per row */
+.theme-row { grid-template-columns:repeat(3, minmax(0,1fr)) !important; }
+@media (max-width:760px) { .hub-nav { gap:0; flex-wrap:nowrap; } .hub-nav a, .hub-nav button, .hub-nav #appsLauncher, .hub-nav #creditsLauncher { width:34px; height:34px; } .hub-brand strong { font-size:15px; } }
+.sw-liquid { background:linear-gradient(135deg, #a9c2ff, #f6b5dc 50%, #a6eadc); box-shadow:inset 0 1px 0 rgba(255,255,255,.9); }
+.sw-liquid-dark { background:linear-gradient(135deg, #0b1020 10%, #2e54dc 50%, #8c2ca0); box-shadow:inset 0 1px 0 rgba(255,255,255,.2); }
+</style>
 </head>
 <body class="min-h-screen flex flex-col antialiased relative">
 
-    <p class="site-note">Everett Moon &nbsp; / &nbsp; Eli Kamar</p>
-
-    <div class="ambient-glow"></div>
-
-    <header class="marquee sticky top-0 z-50 border-b border-white/10">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-[62px] flex items-center justify-between gap-4">
-            <a href="inddex.html" class="flex items-center gap-2.5 shrink-0 group">
-                <span class="brand-logo-wrap" aria-label="Null's Hub logo">
-                    <img class="brand-logo" src="assets/nulls-hub-logo.png" alt="Null's Hub logo">
-                </span>
-                <span class="brand-name">Null's Vibe Coded Arcade</span>
-                <span class="tagline">By Everett Moon. I listened to y'alls requests lmao</span>
+    <header class="hub-header">
+        <div class="hub-header-inner">
+            <a href="index.html" class="hub-brand" aria-label="Null's Hub home">
+                <img src="assets/nulls-hub-logo.png" alt="">
+                <span><strong>Null's Hub</strong><small>by Everett Moon</small></span>
             </a>
-            <nav class="hidden sm:flex items-center gap-5 text-xs font-bold uppercase tracking-wide text-slate-300">
-                <a href="#games-section">The games</a>
-                <a href="#categories">Browse by type</a>
-                <a href="https://forms.gle/heNFYBkbisCNd5zh7" target="_blank" rel="noopener noreferrer">Request a game</a>
-                <a href="https://github.com/EverettIsTheMoon/Null-s-Hub#readme" target="_blank" rel="noopener noreferrer">README</a>
-                <button type="button" onclick="openApps()">Apps</button>
-                <button onclick="cloakSelf()">Cloak</button>
-                <button onclick="openSettings()">Settings</button>
-            </nav>
-            <label class="relative w-full max-w-[280px]">
-                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">⌕</span>
-                <input type="search" id="searchBar" oninput="filterGames()" placeholder="Search games..." aria-label="Search games" class="search-input w-full rounded-lg py-2 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-slate-500">
+            <label class="hub-search">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input type="search" id="searchBar" oninput="filterGames()" placeholder="Search games" aria-label="Search games" autocomplete="off">
+                <kbd aria-hidden="true">/</kbd>
             </label>
+            <nav class="hub-nav" aria-label="Site">
+                <a href="https://forms.gle/heNFYBkbisCNd5zh7" target="_blank" rel="noopener noreferrer" title="Request a game"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="hub-label">Request</span></a>
+                <button id="appsLauncher" type="button" onclick="toggleApps()" aria-controls="appsPanel" aria-expanded="false" title="Apps"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg><span class="hub-label">Apps</span></button>
+                <button id="creditsLauncher" type="button" onclick="openCredits()" aria-haspopup="dialog" aria-controls="creditsOverlay" title="Credits"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5 14.3 9l5 .7-3.6 3.5.9 5-4.6-2.4-4.6 2.4.9-5L4.7 9.7l5-.7Z"/></svg><span class="hub-label">Credits</span></button>
+                <span class="hub-sep" aria-hidden="true"></span>
+                <button type="button" class="hub-icon" onclick="cloakSelf()" title="Cloak: reopen in a hidden about:blank tab" aria-label="Cloak"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6Z"/><path d="M4 20 20 4"/></svg></button>
+                <button type="button" class="hub-icon hub-theme" id="themeToggle" onclick="toggleDarkMode()" title="Switch light / dark" aria-label="Switch between light and dark mode"><svg class="i-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg><svg class="i-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></button>
+                <button type="button" class="hub-icon" onclick="openSettings()" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
+            </nav>
         </div>
     </header>
 
     <main class="flex-grow z-10">
         <section class="px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full pt-8 pb-16">
             <div id="games-section">
+                <div id="hero" class="catalog-hero">
+                        <div class="hero-copy">
+                            <p class="eyebrow"><span class="live-dot"></span><span id="heroBadge">Adding more games every day</span></p>
+                            <h1 class="hero-title">Pick a game and jump in.</h1>
+                            <p class="hero-copy-text">Browse the collection, then send a request if something's missing.</p>
+                            <div class="hero-actions">
+                                <a href="#games-section" class="btn btn-amber">Browse the games</a>
+                                <a class="btn" href="https://forms.gle/heNFYBkbisCNd5zh7" target="_blank" rel="noopener noreferrer">Request a game ↗</a>
+                            </div>
+                            <ul class="hero-stats">
+                                <li><strong id="heroCount">46</strong> games</li>
+                                <li><strong>Free</strong> no sign-up</li>
+                                <li><strong>Instant</strong> plays in your browser</li>
+                            </ul>
+                        </div>
+                        <div class="hero-art">
+                            <span class="shelf-note-count">NO. 04</span>
+                            <p class="shelf-note-kicker">Currently on the shelf</p>
+                            <h2 class="shelf-note-title">TRY BLOCKING THIS<br> </h2>
+                            <p class="shelf-note-copy">I made it UNBLOCKABLE</p>
+                        </div>
+                </div>
+
                 <div id="categories" class="flex flex-wrap items-center gap-2 mb-5">
                     <button type="button" class="category-pill active rounded-full px-4 py-2 text-[10px] font-black uppercase tracking-wider" data-category="all" onclick="setCategory('all',this)">All</button>
                     <button type="button" class="category-pill rounded-full px-4 py-2 text-[10px] font-black uppercase tracking-wider" data-category="platformer" onclick="setCategory('platformer',this)">Platformer</button>
@@ -575,26 +802,9 @@ nav[class*="text-slate"] { color: var(--nav-color); }
                     <button type="button" class="category-pill rounded-full px-4 py-2 text-[10px] font-black uppercase tracking-wider" data-category="arcade" onclick="setCategory('arcade',this)">Arcade</button>
                     <button type="button" class="category-pill rounded-full px-4 py-2 text-[10px] font-black uppercase tracking-wider" data-category="simulation" onclick="setCategory('simulation',this)">Simulation</button>
                     <button type="button" class="category-pill rounded-full px-4 py-2 text-[10px] font-black uppercase tracking-wider" data-category="tools" onclick="setCategory('tools',this)">Tools</button>
-                    <span class="ml-auto text-[10px] font-bold uppercase tracking-widest text-slate-500"><span id="gameCount">46 games</span></span>
                 </div>
 
-                <div id="hero" class="catalog-hero">
-                        <div class="hero-copy">
-                            <p class="eyebrow">NULL'S HUB</p>
-                            <h1 class="hero-title">Pick a game and jump in.</h1>
-                            <p class="hero-copy-text">Browse the collection, then send a request if something's missing.</p>
-                            <div class="hero-actions">
-                                <a class="btn btn-amber" href="https://forms.gle/heNFYBkbisCNd5zh7" target="_blank" rel="noopener noreferrer">Request a game ↗</a>
-                                <a href="#gameGrid" class="btn">Browse the games</a>
-                            </div>
-                        </div>
-                        <div class="hero-art">
-                            <span class="shelf-note-count">NO. 04</span>
-                            <p class="shelf-note-kicker">Currently on the shelf</p>
-                            <h2 class="shelf-note-title">TRY BLOCKING THIS<br> </h2>
-                            <p class="shelf-note-copy">I made it UNBLOCKABLE</p>
-                        </div>
-                </div>
+                <div class="grid-head"><h2 id="gridHeading">All games</h2><span id="gameCount">46 games</span></div>
 
                 <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2.5" id="gameGrid">
 
@@ -1549,16 +1759,21 @@ nav[class*="text-slate"] { color: var(--nav-color); }
         </section>
     </main>
 
-    <footer class="border-t border-slate-800/80 py-8 text-center text-xs text-slate-500 z-10 bg-slate-950/40">
-        <div class="max-w-7xl mx-auto px-4 flex flex-col sm:px-6 lg:px-8 sm:flex-row items-center justify-between gap-4">
-            <p>&copy; Null's Arcade · balls</p>
-            <p>Still a work in progress.</p>
+    <footer class="hub-footer">
+        <div class="hub-footer-inner">
+            <div class="hub-footer-brand"><img src="assets/nulls-hub-logo.png" alt=""><span><strong>Null's Hub</strong><small>Made by Everett Moon &amp; Eli Kamar</small></span></div>
+            <nav class="hub-footer-links" aria-label="Footer">
+                <a href="https://forms.gle/heNFYBkbisCNd5zh7" target="_blank" rel="noopener noreferrer">Request a game</a>
+                <a href="https://github.com/EverettIsTheMoon/Null-s-Hub#readme" target="_blank" rel="noopener noreferrer">README</a>
+                <button type="button" onclick="openCredits()">Credits</button>
+                <button type="button" onclick="openSettings()">Settings</button>
+            </nav>
+            <p class="hub-footer-copy">&copy; <span id="footYear">2026</span> Null's Hub. Still a work in progress.</p>
         </div>
     </footer>
 
     <div id="scrollMessage" role="status" aria-live="polite"></div>
 
-    <button id="creditsLauncher" type="button" onclick="openCredits()" aria-haspopup="dialog" aria-controls="creditsOverlay">Credits</button>
     <div class="credits-overlay" id="creditsOverlay" role="dialog" aria-modal="true" aria-labelledby="creditsTitle" aria-hidden="true">
         <div class="credits-panel">
             <div class="credits-photo">
@@ -1595,6 +1810,12 @@ nav[class*="text-slate"] { color: var(--nav-color); }
                         <span class="settings-label">Appearance</span>
                         <p class="settings-hint">Pick a look for the hub.</p>
                         <div class="theme-row">
+                            <button type="button" class="theme-btn" data-theme-choice="liquid" onclick="setTheme('liquid')">
+                                <span class="theme-swatch sw-liquid"></span>Liquid Glass
+                            </button>
+                            <button type="button" class="theme-btn" data-theme-choice="liquid-dark" onclick="setTheme('liquid-dark')">
+                                <span class="theme-swatch sw-liquid-dark"></span>Liquid Dark
+                            </button>
                             <button type="button" class="theme-btn" data-theme-choice="dark" onclick="setTheme('dark')">
                                 <span class="theme-swatch sw-dark"></span>Dark
                             </button>
@@ -1844,6 +2065,32 @@ function launchTikTok() {
 
         const scrollMessage = document.getElementById('scrollMessage');
         scrollMessage.textContent = scrollMessageText;
+        document.getElementById('heroBadge').textContent = scrollMessageText.replace(/[.!]+$/, '');
+        document.getElementById('heroCount').textContent = document.querySelectorAll('#gameGrid .game-card').length;
+        document.getElementById('footYear').textContent = new Date().getFullYear();
+        document.getElementById('searchBar').placeholder = 'Search ' + document.querySelectorAll('#gameGrid .game-card').length + ' games';
+        // "/" jumps to the search box
+        document.addEventListener('keydown', event => {
+            if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+            const el = document.activeElement;
+            if (el && (el.matches('input, textarea, select') || el.isContentEditable)) return;
+            event.preventDefault(); document.getElementById('searchBar').focus();
+        });
+        // a thumbnail that fails to load gets a clean lettered tile instead of a broken image
+        function thumbFallback(img) {
+            if (img.dataset.fallback) return; img.dataset.fallback = '1';
+            const card = img.closest('.game-card'), t = card && card.querySelector('.card-title');
+            const name = t ? t.textContent.trim() : (img.alt || '?');
+            const tile = document.createElement('div'); tile.className = 'thumb-fallback';
+            tile.innerHTML = '<span></span><small></small>';
+            tile.firstChild.textContent = name.split(/[\s.-]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+            tile.lastChild.textContent = name;
+            img.replaceWith(tile);
+        }
+        document.querySelectorAll('#gameGrid img.game-logo').forEach(img => {
+            if (img.complete && img.naturalWidth === 0) thumbFallback(img);
+            else img.addEventListener('error', () => thumbFallback(img), { once: true });
+        });
 
         function updateScrollMessage() {
             scrollMessage.classList.toggle('is-visible', window.scrollY > 100);
@@ -1856,6 +2103,7 @@ function launchTikTok() {
 
         function setCategory(category, button) {
             activeCategory = category;
+            document.getElementById('gridHeading').textContent = category === 'all' ? 'All games' : button.textContent.trim() + ' games';
             document.querySelectorAll('.category-pill').forEach(pill => pill.classList.remove('active'));
             button.classList.add('active');
             filterGames();
@@ -1902,14 +2150,24 @@ function launchTikTok() {
 
         /* ===================== Settings: theme ===================== */
         const THEME_KEY = 'nullhub_theme';
-        const VALID_THEMES = ['dark', 'light', 'blue', 'glass'];
+        const VALID_THEMES = ['liquid', 'liquid-dark', 'dark', 'light', 'blue', 'glass'];
+        const DARK_THEMES = ['liquid-dark', 'dark', 'blue'];
 
         function applyTheme(theme) {
-            if (!VALID_THEMES.includes(theme)) theme = 'glass';
+            if (!VALID_THEMES.includes(theme)) theme = 'liquid';
             document.documentElement.setAttribute('data-theme', theme);
             document.querySelectorAll('.theme-btn').forEach(btn => {
                 btn.classList.toggle('active', btn.getAttribute('data-theme-choice') === theme);
             });
+            const toggle = document.getElementById('themeToggle');
+            if (toggle) toggle.setAttribute('aria-pressed', String(DARK_THEMES.includes(theme)));
+        }
+
+        // the sun / moon button: flips the current look to its light or dark partner
+        function toggleDarkMode() {
+            const now = document.documentElement.getAttribute('data-theme');
+            const partner = { 'liquid': 'liquid-dark', 'liquid-dark': 'liquid', 'glass': 'dark', 'light': 'dark', 'dark': 'light', 'blue': 'light' };
+            setTheme(partner[now] || 'liquid-dark');
         }
 
         function setTheme(theme) {
@@ -2143,8 +2401,8 @@ function launchTikTok() {
 
         // Apply saved theme on load
         (function initSettings() {
-            let saved = 'glass';
-            try { saved = localStorage.getItem(THEME_KEY) || 'glass'; } catch (e) {}
+            let saved = 'liquid';
+            try { saved = localStorage.getItem(THEME_KEY) || 'liquid'; } catch (e) {}
             applyTheme(saved);
             refreshSettingsUI();
         
@@ -2186,7 +2444,6 @@ function launchTikTok() {
 @media(max-width:600px){#appsLauncher{right:14px;bottom:14px;min-width:112px;min-height:44px;padding:11px 16px}#appsPanel{right:14px;bottom:70px}}
 #nullcordFrame{display:none;position:fixed;inset:0;width:100%;height:100%;border:0;z-index:99999;background:#111214}
 </style>
-<button id="appsLauncher" type="button" onclick="toggleApps()" aria-controls="appsPanel" aria-expanded="false" aria-label="Open Apps">▦ Apps</button>
 <section id="appsPanel" aria-label="Apps" hidden>
     <div class="apps-panel-head">
         <h2>Apps</h2>
