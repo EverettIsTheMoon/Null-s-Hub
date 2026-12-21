@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Isla Roja</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<style>
+:root{--red:#d8322a;--red2:#ff5a4a;--sand:#f1dfb8;--ink:#0d0f0e;--glass:rgba(14,16,14,.62);--line:rgba(255,255,255,.14);--ok:#7fd36b;--yel:#ffc93c}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#f4efe4;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{display:block}
+.hidden{display:none!important}
+button{font:inherit;color:inherit}
+.stencil{font-family:Impact,"Arial Black","Franklin Gothic Heavy",sans-serif;letter-spacing:.06em;text-transform:uppercase}
+
+/* ---------- loading ---------- */
+#loading{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
+  background:radial-gradient(120% 90% at 50% 110%,#5b1410 0%,#1a0806 45%,#050404 100%)}
+#loading .logo{font-size:clamp(46px,9vw,104px);line-height:.9;text-align:center;color:var(--sand);text-shadow:0 4px 0 #6d1510,0 0 40px rgba(216,50,42,.35)}
+#loading .logo b{display:block;color:var(--red);font-size:.42em;letter-spacing:.5em;margin-top:8px}
+.bar{width:min(440px,78vw);height:6px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--yel));transition:width .25s}
+#loadTip{max-width:520px;text-align:center;color:#c9bfae;font-size:14px;min-height:40px;padding:0 20px}
+#loadPct{font-size:12px;color:#8f877a;letter-spacing:.2em}
+
+/* ---------- menus ---------- */
+.screen{position:fixed;inset:0;z-index:40;display:flex}
+#menu{background:linear-gradient(90deg,rgba(6,6,5,.88) 0%,rgba(6,6,5,.55) 38%,rgba(0,0,0,0) 70%)}
+.menuCol{margin:auto 0 auto clamp(24px,7vw,110px);display:flex;flex-direction:column;gap:10px;width:min(420px,86vw)}
+.title{font-size:clamp(54px,10vw,128px);line-height:.85;color:var(--sand);text-shadow:0 5px 0 #5c120d,0 0 60px rgba(0,0,0,.6)}
+.title span{color:var(--red)}
+.subtitle{color:#e9d9bd;font-size:14px;letter-spacing:.32em;text-transform:uppercase;margin:6px 0 18px;opacity:.85}
+.mbtn{display:flex;align-items:center;justify-content:space-between;width:100%;padding:14px 18px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  cursor:pointer;text-align:left;font-size:17px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;transition:transform .15s,background .15s,border-color .15s;clip-path:polygon(0 0,100% 0,100% 70%,96% 100%,0 100%)}
+.mbtn small{font-weight:500;font-size:11px;letter-spacing:.12em;opacity:.65}
+.mbtn:hover,.mbtn:focus-visible{background:rgba(216,50,42,.85);border-color:var(--red2);transform:translateX(6px);outline:none}
+.mbtn.primary{background:var(--red);border-color:var(--red2)}
+.mbtn.primary:hover{background:#ef4234}
+.menuFoot{margin-top:14px;font-size:12px;color:#a99f8f;line-height:1.5}
+.badge{display:inline-block;padding:2px 8px;border:1px solid rgba(127,211,107,.6);color:var(--ok);font-size:11px;letter-spacing:.14em;margin-left:6px}
+
+.panel{margin:auto;width:min(720px,94vw);max-height:88vh;overflow:auto;background:rgba(12,13,11,.9);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:26px 28px;position:relative}
+.panel h2{margin:0 0 4px;font-size:34px;color:var(--sand)}
+.panel h2 span{color:var(--red)}
+.panel .lead{color:#c7bda9;margin:0 0 18px;font-size:14px}
+.panel .x{position:absolute;right:14px;top:12px;background:none;border:0;font-size:26px;cursor:pointer;opacity:.7}
+.row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.row label{font-weight:600}
+.row .hint{display:block;font-weight:400;font-size:12px;color:#9b917f}
+.seg{display:flex;border:1px solid var(--line)}
+.seg button{background:transparent;border:0;padding:8px 12px;cursor:pointer;font-size:13px;font-weight:700;letter-spacing:.06em}
+.seg button.on{background:var(--red)}
+input[type=range]{width:180px;accent-color:var(--red)}
+.chk{width:22px;height:22px;accent-color:var(--red)}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 20px}
+.keys div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.07);font-size:14px}
+kbd{font-family:ui-monospace,monospace;font-size:12px;padding:2px 7px;border:1px solid var(--line);border-bottom-width:2px;background:rgba(255,255,255,.06);border-radius:4px;white-space:nowrap}
+.credits p{margin:0 0 12px;font-size:14px;color:#d5ccbb;line-height:1.5}
+.credits b{color:#fff}
+.btnRow{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.btnRow .mbtn{width:auto;flex:1;min-width:150px;justify-content:center}
+
+/* briefing */
+.brief{display:grid;grid-template-columns:1.2fr 1fr;gap:20px}
+.brief ul{margin:0;padding-left:18px;color:#d5ccbb;font-size:14px;line-height:1.6}
+.dossier{border:1px dashed rgba(255,255,255,.2);padding:14px;font-size:13px;color:#cbbfa9;background:rgba(0,0,0,.25)}
+.dossier b{color:var(--yel)}
+.mapbox{position:relative;aspect-ratio:1;background:#0b2d3c;border:1px solid var(--line);overflow:hidden}
+.mapbox canvas{width:100%;height:100%}
+@media (max-width:640px){.brief{grid-template-columns:1fr}.mapbox{max-width:260px}}
+
+/* pause */
+#pause{background:rgba(0,0,0,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.pauseCol{margin:auto;display:flex;flex-direction:column;gap:9px;width:min(360px,88vw)}
+.pauseCol h2{font-size:42px;margin:0 0 8px;color:var(--sand);text-align:center}
+.obj{font-size:13px;color:#d4c9b4;text-align:center;margin-bottom:10px}
+
+/* death / win */
+#dead{background:rgba(30,0,0,0);transition:background 1.2s;align-items:center;justify-content:center;flex-direction:column;gap:22px}
+#dead.show{background:rgba(25,0,0,.82)}
+#dead h1{font-size:clamp(60px,12vw,140px);margin:0;color:#e01b16;opacity:0;transform:scale(1.15);transition:opacity 1.2s .4s,transform 2.4s .4s;text-shadow:0 0 30px rgba(255,0,0,.4)}
+#dead.show h1{opacity:1;transform:scale(1)}
+#dead .btnRow{opacity:0;transition:opacity .8s 1.8s;width:min(460px,90vw)}
+#dead.show .btnRow{opacity:1}
+#dead p{margin:0;color:#d9b3ad;opacity:0;transition:opacity .8s 1.4s}
+#dead.show p{opacity:1}
+#win{align-items:center;justify-content:center;background:rgba(0,0,0,.45)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.stat{background:rgba(255,255,255,.05);border:1px solid var(--line);padding:12px;text-align:center}
+.stat b{display:block;font-size:26px;color:var(--sand)}
+.stat span{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#9d937f}
+.medal{display:flex;gap:8px;flex-wrap:wrap}
+.medal span{border:1px solid rgba(255,201,60,.6);color:var(--yel);padding:4px 10px;font-size:12px;letter-spacing:.1em}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;z-index:20;pointer-events:none}
+#compass{position:absolute;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(520px,70vw);height:34px}
+#objective{position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 42px);left:50%;transform:translateX(-50%);font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;text-shadow:0 1px 3px #000;white-space:nowrap}
+#objective em{font-style:normal;color:var(--yel)}
+#xhair{position:absolute;left:50%;top:50%;width:0;height:0}
+#xhair i{position:absolute;background:rgba(255,255,255,.9);box-shadow:0 0 2px #000}
+#xhair .t,#xhair .b{width:2px;height:8px;left:-1px}
+#xhair .l,#xhair .r{height:2px;width:8px;top:-1px}
+#xhair .d{width:2px;height:2px;left:-1px;top:-1px}
+#hit{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:0}
+#hit:before,#hit:after{content:"";position:absolute;left:12px;top:-2px;width:2px;height:30px;background:#fff;transform:rotate(45deg)}
+#hit:after{transform:rotate(-45deg)}
+#hit.kill:before,#hit.kill:after{background:#ff3b30}
+#ammo{position:absolute;right:max(26px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));text-align:right;text-shadow:0 2px 4px rgba(0,0,0,.8)}
+#ammo .w{font-size:13px;letter-spacing:.2em;text-transform:uppercase;opacity:.85}
+#ammo .n{font-size:46px;font-weight:800;line-height:1}
+#ammo .n small{font-size:20px;opacity:.7;font-weight:600}
+#ammo .low{color:var(--red2)}
+#health{position:absolute;left:max(26px,env(safe-area-inset-left));bottom:max(26px,env(safe-area-inset-bottom));width:230px}
+#health .lbl{display:flex;justify-content:space-between;font-size:12px;letter-spacing:.16em;margin-bottom:5px;text-shadow:0 1px 3px #000}
+#health .bar{width:100%;height:8px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.2)}
+#health .bar i{background:linear-gradient(90deg,#e9e2d0,#fff);transition:width .15s}
+#stance{margin-top:8px;font-size:11px;letter-spacing:.2em;opacity:.8;text-shadow:0 1px 3px #000}
+#vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(140,0,0,.85) 100%);opacity:0}
+#dmgDirs{position:absolute;left:50%;top:50%}
+.ddir{position:absolute;left:-60px;top:-160px;width:120px;height:40px;transform-origin:60px 160px;opacity:0}
+.ddir:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 100%,rgba(255,40,30,.95),rgba(255,40,30,0) 70%);clip-path:polygon(10% 100%,50% 0,90% 100%)}
+#toast{position:absolute;left:50%;top:22%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .4s}
+#toast h3{margin:0;font-size:clamp(30px,5vw,58px);color:var(--sand);text-shadow:0 3px 0 #5c120d,0 0 20px rgba(0,0,0,.7)}
+#toast p{margin:4px 0 0;font-size:15px;letter-spacing:.14em;text-transform:uppercase;text-shadow:0 1px 3px #000}
+#subs{position:absolute;left:50%;bottom:21%;transform:translateX(-50%);text-align:center;font-size:16px;max-width:80vw}
+#subs div{background:rgba(0,0,0,.55);padding:4px 12px;margin-top:4px;border-radius:3px;transition:opacity .5s}
+#subs b{color:var(--red2)}
+#subs i{color:#bbb}
+#feed{position:absolute;right:max(26px,env(safe-area-inset-right));top:90px;text-align:right;font-size:13px;font-weight:700;letter-spacing:.08em}
+#feed div{background:rgba(0,0,0,.45);padding:4px 10px;margin-bottom:4px;transition:opacity .6s}
+#prompt{position:absolute;left:50%;top:60%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:7px 14px;font-size:14px;letter-spacing:.06em;border:1px solid var(--line)}
+#markers{position:absolute;inset:0}
+.mk{position:absolute;width:30px;height:30px;margin:-15px;border-radius:50%;
+  background:conic-gradient(var(--c,#fff) calc(var(--p,0)*1turn),rgba(0,0,0,.35) 0);
+  -webkit-mask:radial-gradient(circle,transparent 9px,#000 10px);mask:radial-gradient(circle,transparent 9px,#000 10px)}
+.mk b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.mkTxt{position:absolute;margin:-10px 0 0 -6px;font-weight:900;font-size:18px;text-shadow:0 0 4px #000}
+.objMk{position:absolute;margin:-24px 0 0 -40px;width:80px;text-align:center;font-size:12px;font-weight:800;text-shadow:0 1px 3px #000}
+.objMk:before{content:"";display:block;margin:0 auto 3px;width:14px;height:14px;border:2px solid var(--yel);transform:rotate(45deg);background:rgba(255,201,60,.25)}
+#fps{position:absolute;left:8px;top:8px;font:12px ui-monospace,monospace;opacity:.7}
+#scope{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at center,rgba(0,0,0,0) 62%,rgba(0,0,0,.35) 100%)}
+#underwater{position:absolute;inset:0;background:rgba(10,70,90,.45);opacity:0}
+
+/* ---------- touch ---------- */
+#touch{position:fixed;inset:0;z-index:30;pointer-events:none}
+#touch .tb{position:absolute;pointer-events:auto;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(20,20,20,.35);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+  display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#fff;text-shadow:0 1px 2px #000}
+#touch .tb.on{background:rgba(216,50,42,.65);border-color:#ff8a7e}
+#tFire{width:86px;height:86px;right:calc(28px + env(safe-area-inset-right));bottom:calc(120px + env(safe-area-inset-bottom));font-size:14px!important;background:rgba(216,50,42,.45)!important}
+#tAim{width:62px;height:62px;right:calc(128px + env(safe-area-inset-right));bottom:calc(178px + env(safe-area-inset-bottom))}
+#tJump{width:58px;height:58px;right:calc(30px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom))}
+#tCrouch{width:58px;height:58px;right:calc(104px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom))}
+#tReload{width:52px;height:52px;right:calc(130px + env(safe-area-inset-right));bottom:calc(104px + env(safe-area-inset-bottom))}
+#tSwap{width:52px;height:52px;right:calc(34px + env(safe-area-inset-right));bottom:calc(222px + env(safe-area-inset-bottom))}
+#tUse{width:64px;height:64px;right:calc(200px + env(safe-area-inset-right));bottom:calc(60px + env(safe-area-inset-bottom));background:rgba(255,201,60,.4)!important}
+#tPause{width:44px;height:44px;left:calc(14px + env(safe-area-inset-left));top:calc(14px + env(safe-area-inset-top));border-radius:10px!important;font-size:16px!important}
+#stickZone{position:absolute;left:0;bottom:0;width:45%;height:65%;pointer-events:auto}
+#stick{position:absolute;width:120px;height:120px;margin:-60px;border-radius:50%;border:2px solid rgba(255,255,255,.3);background:rgba(0,0,0,.2);left:110px;bottom:-10px;top:auto;opacity:.6}
+#stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:rgba(255,255,255,.45)}
+#lookZone{position:absolute;right:0;top:0;width:55%;height:100%;pointer-events:auto}
+.touch #health{bottom:auto;top:calc(70px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));width:160px}
+.touch #ammo{bottom:auto;top:calc(8px + env(safe-area-inset-top))}
+.touch #ammo .w{font-size:10px}
+.panel{touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.touch #ammo .n{font-size:34px}
+.touch #feed{top:150px}
+@media (max-height:500px){.mapbox{max-width:200px;justify-self:center}#brief .btnRow{position:sticky;bottom:-16px;margin-top:10px}.mbtn{flex-shrink:0}.menuFoot{display:none}.panel{padding:16px 18px}.panel h2{font-size:26px}.title{font-size:48px}.mbtn{padding:10px 14px;font-size:15px}.menuCol{gap:7px}.subtitle{margin-bottom:8px}}
+</style>
+</head>
+<body>
+<div id="loading">
+  <div class="logo stencil">Isla Roja<b>Stage 1</b></div>
+  <div class="bar"><i id="loadBar"></i></div>
+  <div id="loadPct">LOADING 0%</div>
+  <div id="loadTip"></div>
+</div>
+
+<div id="menu" class="screen hidden">
+  <div class="menuCol">
+    <div class="title stencil">Isla <span>Roja</span></div>
+    <div class="subtitle">Free the island · Stage 1</div>
+    <button class="mbtn primary" data-act="brief">Play <small>Puesto Cuervo</small></button>
+    <button class="mbtn" data-act="settings">Settings <small>graphics · audio · controls</small></button>
+    <button class="mbtn" data-act="controls">How to play</button>
+    <button class="mbtn" data-act="credits">Credits</button>
+    <div class="menuFoot" id="menuFoot">General Varga's Guardia Roja has held the island for eleven years. The rebels of Los Libres need someone to strike first.</div>
+  </div>
+</div>
+
+<div id="brief" class="screen hidden">
+  <div class="panel">
+    <button class="x" data-act="back">×</button>
+    <h2 class="stencil">Operation <span>Cuervo</span></h2>
+    <p class="lead">Stage 1 of 3 · Liberate the radio outpost on the hill</p>
+    <div class="brief">
+      <div>
+        <div class="dossier"><b>INTEL —</b> Varga's soldiers took Puesto Cuervo last month. They watch the road from a tower, and there's an alarm post in the yard. If it goes off, more troops come out of the barracks.</div>
+        <ul style="margin-top:14px">
+          <li>Land on the south beach and follow the dirt road north.</li>
+          <li>Crouch and move through the bushes to stay hidden.</li>
+          <li>Reach the alarm post and press <kbd>E</kbd> to cut its wires before anyone uses it.</li>
+          <li>Take out every soldier to liberate the outpost.</li>
+        </ul>
+        <div class="row" style="border:0;margin-top:6px"><label>Difficulty</label>
+          <div class="seg" id="diffSeg"><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button></div></div>
+      </div>
+      <div class="mapbox"><canvas id="briefMap" width="400" height="400"></canvas></div>
+    </div>
+    <div class="btnRow"><button class="mbtn primary" data-act="deploy">Deploy</button></div>
+  </div>
+</div>
+
+<div id="settings" class="screen hidden">
+  <div class="panel">
+    <button class="x" data-act="back">×</button>
+    <h2 class="stencil">Settings</h2>
+    <p class="lead">Changes save automatically.</p>
+    <div class="row"><label>Graphics<span class="hint">Low is best for phones and Chromebooks. Changing it reloads the game.</span></label>
+      <div class="seg" id="qSeg"><button data-v="low">Low</button><button data-v="medium">Med</button><button data-v="high">High</button></div></div>
+    <div class="row"><label>Render scale<span class="hint" id="rsVal"></span></label><input type="range" id="sRs" min="50" max="100" step="5"></div>
+    <div class="row"><label>Field of view<span class="hint" id="fovVal"></span></label><input type="range" id="sFov" min="60" max="100" step="1"></div>
+    <div class="row"><label>Look sensitivity<span class="hint" id="sensVal"></span></label><input type="range" id="sSens" min="0.2" max="3" step="0.05"></div>
+    <div class="row"><label>Invert Y</label><input type="checkbox" class="chk" id="sInv"></div>
+    <div class="row"><label>Volume<span class="hint" id="volVal"></span></label><input type="range" id="sVol" min="0" max="1" step="0.05"></div>
+    <div class="row"><label>Enemy voices<span class="hint">Soldiers shout in Spanish, with subtitles.</span></label><input type="checkbox" class="chk" id="sVoice"></div>
+    <div class="row"><label>Show FPS</label><input type="checkbox" class="chk" id="sFps"></div>
+  </div>
+</div>
+
+<div id="controls" class="screen hidden">
+  <div class="panel">
+    <button class="x" data-act="back">×</button>
+    <h2 class="stencil">How to play</h2>
+    <p class="lead">Each soldier has a meter above their head. White means they're curious, yellow means they're looking for you, red means they've spotted you.</p>
+    <div class="keys">
+      <div>Move<kbd>W A S D</kbd></div><div>Look<kbd>Mouse</kbd></div>
+      <div>Shoot<kbd>Left click</kbd></div><div>Aim down sights<kbd>Right click</kbd></div>
+      <div>Sprint<kbd>Shift</kbd></div><div>Jump<kbd>Space</kbd></div>
+      <div>Crouch (toggle)<kbd>C</kbd></div>
+      <div>Reload<kbd>R</kbd></div><div>Switch weapon<kbd>1 / 2 / Q / Wheel</kbd></div>
+      <div>Use / sabotage<kbd>E</kbd></div><div>Pause<kbd>Esc / P</kbd></div>
+    </div>
+    <p class="lead" style="margin-top:16px">On a phone: drag on the left side to move (push it all the way out to sprint), drag on the right side to look, and hold FIRE to shoot. You can also drag on FIRE to aim while you shoot.</p>
+  </div>
+</div>
+
+<div id="credits" class="screen hidden">
+  <div class="panel credits">
+    <button class="x" data-act="back">×</button>
+    <h2 class="stencil">Credits</h2>
+    <p class="lead">Isla Roja is an original game made for Null's Hub.</p>
+    <p><b>First-person arms &amp; weapons</b> — "Low Poly - FPS Arms Pack" by NetSirK, licensed CC BY 4.0. Retextured, re-posed and converted for this game.</p>
+    <p><b>Soldiers &amp; animations</b> — Universal Base Characters and Universal Animation Library by Quaternius (CC0). Uniforms and helmets added.</p>
+    <p><b>Textures, HDRI sky, rocks, plants &amp; props</b> — Poly Haven (CC0): coast sand, forest ground, brown mud &amp; leaves, rock face, weathered planks, corrugated iron, concrete wall, red plaster, rusty metal, fabric, island tree bark &amp; leaves, boulder, ferns, shrubs, crates, barrels, jerrycan, ammo box, generator, propane tank, and the Kloofendal partly cloudy sky.</p>
+    <p><b>Water normals</b> — three.js examples (MIT).</p>
+    <p><b>Engine</b> — three.js (MIT). The island, outpost, palm trees, sounds and everything else were built for this game in Blender and code.</p>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="pauseCol">
+    <h2 class="stencil">Paused</h2>
+    <div class="obj" id="pauseObj"></div>
+    <button class="mbtn primary" data-act="resume">Resume</button>
+    <button class="mbtn" data-act="settings">Settings</button>
+    <button class="mbtn" data-act="controls">How to play</button>
+    <button class="mbtn" data-act="restart">Restart mission</button>
+    <button class="mbtn" data-act="quit">Quit to menu</button>
+  </div>
+</div>
+
+<div id="dead" class="screen hidden">
+  <h1 class="stencil">You Died</h1>
+  <p id="deadMsg"></p>
+  <div class="btnRow"><button class="mbtn primary" data-act="restart">Try again</button><button class="mbtn" data-act="quit">Main menu</button></div>
+</div>
+
+<div id="win" class="screen hidden">
+  <div class="panel">
+    <h2 class="stencil">Outpost <span>liberated</span></h2>
+    <p class="lead">Puesto Cuervo flies the colours of Los Libres. Varga will hear about this.</p>
+    <div class="stats" id="winStats"></div>
+    <div class="medal" id="winMedals"></div>
+    <p class="lead" style="margin-top:16px">Stage 2 is next: vehicles, more outposts and the road to Varga's palace.</p>
+    <div class="btnRow"><button class="mbtn primary" data-act="explore">Keep exploring</button><button class="mbtn" data-act="restart">Play again</button><button class="mbtn" data-act="quit">Main menu</button></div>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <canvas id="compass" width="1040" height="68"></canvas>
+  <div id="objective"></div>
+  <div id="markers"></div>
+  <div id="scope"></div>
+  <div id="underwater"></div>
+  <div id="vignette"></div>
+  <div id="dmgDirs"></div>
+  <div id="xhair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="d"></i></div>
+  <div id="hit"></div>
+  <div id="toast"><h3></h3><p></p></div>
+  <div id="feed"></div>
+  <div id="subs"></div>
+  <div id="prompt" class="hidden"></div>
+  <div id="health"><div class="lbl"><span>HEALTH</span><span id="hpNum">100</span></div><div class="bar"><i id="hpBar" style="width:100%"></i></div><div id="stance">STANDING</div></div>
+  <div id="ammo"><div class="w" id="wName">AK-47</div><div class="n"><span id="aMag">30</span> <small>/ <span id="aRes">120</span></small></div></div>
+  <div id="fps" class="hidden"></div>
+</div>
+
+<div id="touch" class="hidden">
+  <div id="stickZone"><div id="stick"><i></i></div></div>
+  <div id="lookZone"></div>
+  <div class="tb" id="tFire">Fire</div>
+  <div class="tb" id="tAim">Aim</div>
+  <div class="tb" id="tJump">Jump</div>
+  <div class="tb" id="tCrouch">Crouch</div>
+  <div class="tb" id="tReload">Reload</div>
+  <div class="tb" id="tSwap">Swap</div>
+  <div class="tb hidden" id="tUse">Use</div>
+  <div class="tb" id="tPause">❚❚</div>
+</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>

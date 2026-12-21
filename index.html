@@ -824,9 +824,33 @@ body #appsPanel { top:72px; bottom:auto; right:max(16px, calc((100vw - var(--hub
                     <button type="button" class="category-pill rounded-full px-4 py-2 text-[10px] font-black uppercase tracking-wider" data-category="tools" onclick="setCategory('tools',this)">Tools</button>
                 </div>
 
-                <div class="grid-head"><h2 id="gridHeading">All games</h2><span id="gameCount">46 games</span></div>
+                <div class="grid-head"><h2 id="gridHeading">All games</h2><span id="gameCount">47 games</span></div>
 
                 <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2.5" id="gameGrid">
+
+                    <!-- Isla Roja Card -->
+                    <div class="game-card catalog-card" data-name="Isla Roja Island FPS Open World Outpost Stealth Shooter" data-category="shooter">
+                        <div class="card-thumb">
+                            <svg class="catalog-logo" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A watchtower and palm trees in front of a red sunset over the sea">
+                                <defs><linearGradient id="ir-sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#3a0d12"/><stop offset=".55" stop-color="#c9302a"/><stop offset="1" stop-color="#ffb04a"/></linearGradient><linearGradient id="ir-sea" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e2603a"/><stop offset="1" stop-color="#3b0f16"/></linearGradient></defs>
+                                <rect width="200" height="200" rx="18" fill="url(#ir-sky)"/>
+                                <circle cx="100" cy="104" r="36" fill="#ffe0a0"/>
+                                <rect y="126" width="200" height="74" fill="url(#ir-sea)"/>
+                                <path d="M0 200v-42q34-26 78-20t70-4q30-8 52 8v58Z" fill="#14090a"/>
+                                <g stroke="#14090a" stroke-width="3.5" fill="none"><path d="M130 140 136 84M160 140 154 84M131 126 158 100M159 126 132 100"/></g>
+                                <path d="M126 84h38v-14h-38ZM122 56l23-11 23 11ZM129 56h3v16h-3ZM158 56h3v16h-3Z" fill="#14090a"/>
+                                <path d="M46 146q-2-40 8-68l5 1q-8 30-5 67Z" fill="#14090a"/>
+                                <path d="M57 79Q36 62 16 82q22-8 41-3ZM57 79Q44 50 22 50q22 8 35 29ZM57 79Q60 50 84 46 68 60 57 79ZM57 79q24-14 40 8-20-10-40-8ZM57 79q-20 6-22 28 8-18 22-28ZM57 79q18 8 18 30-6-18-18-30Z" fill="#14090a"/>
+                                <text x="100" y="186" fill="#ffe9c4" font-size="21" font-weight="900" text-anchor="middle" font-family="Impact,sans-serif" letter-spacing="4">ISLA ROJA</text>
+                            </svg>
+                        </div>
+                        <div class="card-body">
+                            <h3 class="card-title">Isla Roja</h3>
+                            <span class="card-cat">Shooter · Stealth</span>
+                            <p class="card-tag" style="margin-top:8px;font-size:10px;color:var(--muted);letter-spacing:.02em;">Free the island, one outpost at a time.</p>
+                        </div>
+                        <a href="games/Isla Roja/index.html" aria-label="Play Isla Roja" class="card-play">▶ Play</a>
+                    </div>
 
                     <!-- Don't Stop Card -->
                     <div class="game-card catalog-card" data-name="Don't Stop Night Drive Horror Racing" data-category="racing">

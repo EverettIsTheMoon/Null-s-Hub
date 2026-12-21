@@ -24,7 +24,7 @@
   // buttons: { label, key } presses a key; { label, mouse: 0 } clicks; toggle: true latches.
   const PROFILES = [
     { name: 'Already works with touch', layout: 'native', match: [
-      "/Don't Stop/", '/Blackwood Memorial/', '/Geometry Dash/', '/Sandbox Galore/', '/FNAF/', '/FNaF3/', '/FNaF4/',
+      "/Don't Stop/", '/Isla Roja/', '/Blackwood Memorial/', '/Geometry Dash/', '/Sandbox Galore/', '/FNAF/', '/FNaF3/', '/FNaF4/',
       '/PolyTrack/', '/Stack/', '/Doge Miner/', '/Ragdoll Archers/', '/2048/', '/Bitlife/', '/Johnny Trigger/',
       '/Retro Bowl/', '/Stickman Hook/', '/Flappy Bird/', '/Space Invaders/', '/Drift Boss/', '/Ragdoll Hit/',
       '/Five-Nights-at-Epstein', '/worldguessr', '/Minecraft 1.8.8/', '/Simple-Soundboard', '/geometry-dash.html'] },
