@@ -735,6 +735,21 @@ body #appsPanel { top:72px; bottom:auto; right:max(16px, calc((100vw - var(--hub
 .sw-liquid { background:linear-gradient(135deg, #a9c2ff, #f6b5dc 50%, #a6eadc); box-shadow:inset 0 1px 0 rgba(255,255,255,.9); }
 .sw-liquid-dark { background:linear-gradient(135deg, #0b1020 10%, #2e54dc 50%, #8c2ca0); box-shadow:inset 0 1px 0 rgba(255,255,255,.2); }
 </style>
+
+<style id="hub-bookmark">
+.bm-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.bm-link { display:inline-flex; align-items:center; gap:9px; height:42px; padding:0 16px 0 12px; border-radius:11px; border:1px dashed var(--amber-border); background:var(--btn-hover-bg); color:var(--text-strong); font:600 14px/1 var(--hub-font, system-ui); text-decoration:none; cursor:grab; user-select:none; }
+.bm-link:hover { border-style:solid; border-color:var(--amber); }
+.bm-link:active { cursor:grabbing; }
+.bm-link img { width:18px; height:18px; object-fit:contain; border-radius:4px; }
+.bm-copy { height:42px; }
+.bm-status { min-height:18px; margin:8px 0 0; color:var(--amber); font-size:12px; }
+.bm-help { margin-top:6px; color:var(--text-soft); font-size:12.5px; line-height:1.5; }
+.bm-help summary { cursor:pointer; color:var(--text); font-weight:600; }
+.bm-help ol { margin:8px 0 6px; padding-left:20px; list-style:decimal; }
+.bm-help p { margin:0; }
+.bm-help kbd { padding:1px 5px; border:1px solid var(--line-strong); border-radius:4px; font:600 11px ui-monospace, Consolas, monospace; }
+</style>
 </head>
 <body class="min-h-screen flex flex-col antialiased relative">
 
@@ -1853,6 +1868,26 @@ body #appsPanel { top:72px; bottom:auto; right:max(16px, calc((100vw - var(--hub
 
                 <div class="settings-tab-panel" id="settingsPanelDisguise" role="tabpanel" aria-labelledby="settingsTabDisguise" hidden>
                     <div class="settings-section">
+                        <span class="settings-label">Cloak bookmark</span>
+                        <p class="settings-hint">Drag this to your bookmarks bar. Clicking the bookmark opens the hub inside a blank tab, so the hub's address never shows up in your browser history. It uses the tab name and icon you pick below.</p>
+                        <div class="bm-row">
+                            <a id="cloakBookmark" class="bm-link" href="#" draggable="true" title="Drag me to your bookmarks bar">
+                                <img id="cloakBookmarkIcon" src="assets/nulls-hub-logo-tab.png" alt=""><span id="cloakBookmarkName">Null's Hub</span>
+                            </a>
+                            <button type="button" class="btn bm-copy" id="cloakBookmarkCopy">Copy code</button>
+                        </div>
+                        <p class="bm-status" id="cloakBookmarkStatus" role="status" aria-live="polite"></p>
+                        <details class="bm-help">
+                            <summary>Can't drag it?</summary>
+                            <ol>
+                                <li>Press <b>Copy code</b>.</li>
+                                <li>Bookmark any page (<kbd>Ctrl</kbd>+<kbd>D</kbd>), then choose <b>Edit</b> or <b>More</b>.</li>
+                                <li>Paste the code into the bookmark's URL box and save.</li>
+                            </ol>
+                            <p>Use the bookmark on a normal web page, like Google. Browsers don't run bookmarks like this on the new-tab page. If your school has turned these bookmarks off, it won't do anything.</p>
+                        </details>
+                    </div>
+                    <div class="settings-section">
                         <span class="settings-label">Tab icon</span>
                         <p class="settings-hint">Choose an icon and name for this game hub tab only. Game tabs are not changed.</p>
                         <div class="disguise-icon-grid" role="radiogroup" aria-label="Hub tab icon">
@@ -2245,14 +2280,64 @@ function launchTikTok() {
         function setDisguiseIcon(icon) {
             if (!Object.prototype.hasOwnProperty.call(DISGUISE_ICONS, icon)) return;
             try { localStorage.setItem(DISGUISE_ICON_KEY, icon); } catch (e) {}
-            applyDisguise();
+            applyDisguise(); refreshCloakBookmark();
         }
 
         function setDisguiseName(name) {
             const safeName = String(name).slice(0, 60);
             try { localStorage.setItem(DISGUISE_NAME_KEY, safeName); } catch (e) {}
-            applyDisguise();
+            applyDisguise(); refreshCloakBookmark();
         }
+
+
+        /* ===================== Settings: cloak bookmark ===================== */
+        // A bookmark that opens about:blank and loads the hub in a frame inside it,
+        // so the hub is never opened as a page of its own and never lands in history.
+        const HUB_FALLBACK_URL = 'https://nullshub.chto-on-delaet.ru/';
+        function hubAddress() {
+            if (location.protocol === 'http:' || location.protocol === 'https:') return location.origin + location.pathname.replace(/[^/]*$/, '');
+            return HUB_FALLBACK_URL;
+        }
+        function cloakBookmarkCode() {
+            const hub = hubAddress();
+            const title = getDisguiseName().trim() || DEFAULT_HUB_TITLE;
+            const icon = new URL(DISGUISE_ICONS[getDisguiseIcon()], hub).href;
+            const q = v => JSON.stringify(String(v)).replace(/[\u2028\u2029]/g, '');
+            const body =
+                '(function(){var u=' + q(hub) + ',t=' + q(title) + ',i=' + q(icon) + ';' +
+                'function f(w){var d=w.document;d.title=t;var l=d.createElement("link");l.rel="icon";l.href=i;(d.head||d.documentElement).appendChild(l);' +
+                'd.documentElement.style.cssText="height:100%;margin:0;background:#080909";d.body.style.cssText="height:100%;margin:0;overflow:hidden";' +
+                'var e=d.createElement("iframe");e.src=u;e.title=t;e.allow="autoplay; fullscreen; gamepad; pointer-lock; microphone; clipboard-read; clipboard-write; display-capture";' +
+                'e.style.cssText="position:fixed;inset:0;width:100%;height:100%;border:0;display:block";d.body.appendChild(e)}' +
+                'var w=window.open("about:blank","_blank");if(w){f(w);try{w.opener=null}catch(x){}}' +
+                'else{alert("Allow pop-ups for this site, then click the bookmark again.")}})();';
+            return 'javascript:' + encodeURI(body).replace(/#/g, '%23');
+        }
+        function refreshCloakBookmark() {
+            const link = document.getElementById('cloakBookmark');
+            if (!link) return;
+            link.href = cloakBookmarkCode();
+            document.getElementById('cloakBookmarkName').textContent = getDisguiseName().trim() || DEFAULT_HUB_TITLE;
+            document.getElementById('cloakBookmarkIcon').src = DISGUISE_ICONS[getDisguiseIcon()];
+        }
+        function cloakBookmarkSay(text) {
+            const el = document.getElementById('cloakBookmarkStatus');
+            el.textContent = text; clearTimeout(el._t); el._t = setTimeout(() => { el.textContent = ''; }, 4000);
+        }
+        document.getElementById('cloakBookmark').addEventListener('click', event => {
+            event.preventDefault();
+            cloakBookmarkSay('Drag this to your bookmarks bar instead of clicking it.');
+        });
+        document.getElementById('cloakBookmarkCopy').addEventListener('click', async () => {
+            const code = cloakBookmarkCode();
+            try { await navigator.clipboard.writeText(code); cloakBookmarkSay('Copied. Paste it as the URL of a new bookmark.'); }
+            catch (e) {
+                const t = document.createElement('textarea'); t.value = code; t.style.cssText = 'position:fixed;opacity:0';
+                document.body.appendChild(t); t.select();
+                let ok = false; try { ok = document.execCommand('copy'); } catch (x) {}
+                t.remove(); cloakBookmarkSay(ok ? 'Copied. Paste it as the URL of a new bookmark.' : 'Copy was blocked. Drag the button to your bookmarks bar instead.');
+            }
+        });
 
         function refreshDisguiseUI() {
             const icon = getDisguiseIcon();
@@ -2261,6 +2346,7 @@ function launchTikTok() {
             });
             document.getElementById('disguiseName').value = getDisguiseName();
             applyDisguise();
+            refreshCloakBookmark();
         }
 
         function resetDisguise() {
