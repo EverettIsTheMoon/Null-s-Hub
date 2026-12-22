@@ -285,6 +285,7 @@ body.mobile .pstats{grid-template-columns:1fr 1fr 1fr}
 #kaPrev{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:40;display:none;font:400 16px "Special Elite",serif;color:#e8d8c8;letter-spacing:.2em;text-shadow:0 0 8px #000;cursor:pointer}
 #kaPrev.on{display:block}
 /* ---- mode picker ---- */
+#counts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:min(420px,100%);margin:6px 0 10px}.count{margin:0;padding:16px 0;font:400 26px "Special Elite",serif;background:#1d1a17;border:1px solid #4a443c;border-radius:4px;color:#eee}.count:hover,.count:focus-visible{background:var(--blood);border-color:var(--blood)}.count.on{border-color:var(--blood)}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin:4px 0 6px}
 .mode{margin:0;padding:10px 12px;text-align:left;display:grid;gap:2px;background:#1d1a17;border:1px solid #4a443c;border-radius:4px;font-size:15px}
 .mode small{font-weight:400;font-size:12px;color:var(--dim)}
@@ -377,7 +378,7 @@ body.monster #tUse,body.monster #tLight{display:none}
     <h2>Choose a level</h2>
     <div class="modes" role="radiogroup" aria-label="Mode">
       <button type="button" class="mode" id="modeSurvive" role="radio" aria-checked="true"><b>Survive</b><small>Find the way out. It hunts you.</small></button>
-      <button type="button" class="mode" id="modeBTM" role="radio" aria-checked="false"><b>Be The Monster</b><small>You hunt. A survivor runs and collects.</small></button>
+      <button type="button" class="mode" id="modeBTM" role="radio" aria-checked="false"><b>Be The Monster</b><small>You hunt. Stop them collecting everything.</small></button>
     </div>
     <div class="diffs" id="diffs" role="radiogroup" aria-label="Difficulty"></div>
     <p class="small" id="modeNote" hidden></p>
@@ -391,6 +392,14 @@ body.monster #tUse,body.monster #tLight{display:none}
       <li><button type="button" class="lvl" id="lvl7"><span class="ln">07</span><span class="lt"><b>The Catacombs</b><small>Candlelit tunnels, walls of skulls, four relics, and the Sexton</small></span><span class="play" aria-hidden="true">&#9654;</span></button></li>
     </ul>
     <button type="button" class="back alt">Back</button>
+  </section>
+
+  <section class="panel" id="pCount" hidden>
+    <h2>How many survivors?</h2>
+    <p class="small">You are the monster. Pick how many players are in there with you.</p>
+    <div id="counts" role="group" aria-label="How many survivors"></div>
+    <p class="small" id="countNote"></p>
+    <button type="button" class="back alt" data-to="pLevels">Back</button>
   </section>
 
   <section class="panel" id="pSettings" hidden>
@@ -874,7 +883,7 @@ window.Photon = Photon;
   // ------------------------------------------------------------------ public API
   let be = null, myName = 'Player';
   const Net = {
-    EV: { STATE: 1, MON: 2, ITEM: 3, EXIT: 4, START: 5, NOISE: 6, CALL: 7, SYNC: 8, HELLO: 9, DIE: 10, SFX: 11, ALERT: 12, WIN: 13, ROAR: 14, SEEK: 15, KILL: 16 },
+    EV: { STATE: 1, MON: 2, ITEM: 3, EXIT: 4, START: 5, NOISE: 6, CALL: 7, SYNC: 8, HELLO: 9, DIE: 10, SFX: 11, ALERT: 12, WIN: 13, ROAR: 14, SEEK: 15, KILL: 16, OVER: 17 },
     MAX_PLAYERS,
     on(ev, fn) { (listeners[ev] || (listeners[ev] = [])).push(fn); },
     // can multiplayer work here at all?
@@ -1499,7 +1508,7 @@ async function load() {
   bar.style.width = '100%';
   txt.textContent = 'Ready. Put on headphones.';
   $('go').disabled = false; $('bMulti').disabled = false; $('go').focus();
-  if (new URLSearchParams(location.search).get('pick')) { showPanel('pLevels'); $('lvl' + LEVEL).focus(); }
+  if (new URLSearchParams(location.search).get('pick')) { if (BTM.mode === 'btm' && BTM_SOLO.has(LEVEL)) askCount(); else { showPanel('pLevels'); $('lvl' + LEVEL).focus(); } }
 }
 
 // ------------------------------------------------------------------ collision
@@ -4555,7 +4564,7 @@ function startGame(fromNet = false) {
 $('go').addEventListener('click', () => { initAudio(); showPanel('pLevels'); });
 // the level that is loaded starts at once; the other reloads the page with ?level=n
 function goLevel(n) {
-  if (n === LEVEL) { MP.on = false; startGame(); return; }
+  if (n === LEVEL) { if (BTM.mode === 'btm' && BTM_SOLO.has(LEVEL)) { askCount(); return; } MP.on = false; startGame(); return; }
   const u = new URL(location.href); u.searchParams.set('level', n); u.searchParams.set('pick', '1'); u.searchParams.set('mode', BTM.mode); u.searchParams.set('diff', DIFF.sel); location.href = u.href;
 }
 $('lvl1').addEventListener('click', () => goLevel(1));
@@ -4600,7 +4609,8 @@ function interact() {
     const it = lookItem; it.taken = true; it.obj.visible = false;
     if (LEVEL === 3) MALL.taken.add(it.gid);
     if (it.button) { it.obj.visible = true; if (LEVEL === 6) bkPress(it); else storePress(it); }
-    if (MP.on) Net.send(Net.EV.ITEM, { i: items.indexOf(it), g: it.gid });
+    const own = MP.on && BTM.on && it.kind === 'card';
+    if (MP.on) Net.send(Net.EV.ITEM, own ? { own: 1, all: cardsTaken() >= cardsNeeded() ? 1 : 0 } : { i: items.indexOf(it), g: it.gid });
     if (it.kind === 'card') { player.cards = LEVEL === 3 ? [...MALL.taken].filter(g => g[0] === 'f').length : cardsTaken(); message(`${it.label}${it.button ? ' pressed' : ''} (${player.cards}/${cardsNeeded()})`); if (LEVEL === 3 && player.cards >= 5) mallSpawnExit(); tone(880, 0.15, 0.2, 'triangle', 1.5); setTimeout(() => tone(1320, 0.3, 0.15, 'triangle'), 120); noise(8);
       const at = player.pos.clone();
       setTimeout(() => {
@@ -4612,7 +4622,7 @@ function interact() {
     if (it.kind === 'note') { player.notes++; openNote(it.text); }
     if (LEVEL === 5 && it.kind === 'card') { forestAfterPage(); player.notes++; openNote(it.text); }
     if (LEVEL === 6 && it.kind === 'card') bkAfterBreaker();
-    updateObjectives();
+    updateObjectives(); if (own && cardsTaken() >= cardsNeeded()) btmDone(Net.me());
     return;
   }
   if (nearExit) {
@@ -5420,7 +5430,7 @@ function monSnap() {
   return { p: [q(M.pos.x), q(M.pos.y), q(M.pos.z)], y: q(M.yaw), s: M.state, v: q(b.speed || 0), m: b.moving || 0, pt: q(M.pointT || 0), c: M.catchup ? 1 : 0,
     tg: M.target === player ? Net.me() : M.target ? M.target.id : 0 };
 }
-const takenGids = () => LEVEL === 3 ? [...MALL.taken] : items.filter(x => x.taken && x.gid).map(x => x.gid);
+const takenGids = () => LEVEL === 3 ? [...MALL.taken] : items.filter(x => x.taken && x.gid && !(BTM.on && x.kind === 'card')).map(x => x.gid);
 function takeItem(i, who, gid) {
   const it = gid != null ? items.find(x => x.gid === gid) : items[i];
   if (!it && gid != null && LEVEL === 3 && !MALL.taken.has(gid)) {   // a fuse that is outside your window of the mall
@@ -5456,8 +5466,8 @@ function onNet(code, d, from) {
       break;
     }
     case EV.MON: if (!Net.isMaster()) MP.mon = d; break;
-    case EV.ITEM: takeItem(d.i, who, d.g); break;
-    case EV.EXIT: if (!exitOpen) { exitOpen = true; message(`${who} opened the exit doors in the lobby!`, 3.5); burst({ freq: 200, q: 1, dur: 1.5, vol: 0.3, pitchDrop: 0.5 }); } break;
+    case EV.ITEM: if (d.own) { if (d.all) btmDone(from, who); } else takeItem(d.i, who, d.g); break;
+    case EV.EXIT: if (BTM.on) message(`${who} opened the way out!`, 3); else if (!exitOpen) { exitOpen = true; message(`${who} opened the exit doors in the lobby!`, 3.5); burst({ freq: 200, q: 1, dur: 1.5, vol: 0.3, pitchDrop: 0.5 }); } break;
     case EV.START: if (d && d.m) BTM.pending = d; if (!started && $('start').style.display !== 'none') startGame(true); break;
     case EV.ROAR: if (BTM.on && !BTM.me) btmOnRoar(d.p); break;
     case EV.SEEK: if (BTM.on && !BTM.me) btmOnSeek(); break;
@@ -5465,11 +5475,12 @@ function onNet(code, d, from) {
     case EV.NOISE: if (isAuth()) noise(d.r, v3(d.p)); break;
     case EV.CALL: if (isAuth()) monsterCall(v3(d.p)); break;
     case EV.ALERT: if (isAuth()) monsterAlert(v3(d.p)); break;
-    case EV.HELLO: if (Net.isMaster()) Net.send(EV.SYNC, { it: items.map((x, k) => x.taken && !x.gid ? k : -1).filter(k => k >= 0), g: takenGids(), ex: exitOpen ? 1 : 0, mon: monSnap() }, from); break;
+    case EV.HELLO: if (Net.isMaster()) Net.send(EV.SYNC, { it: items.map((x, k) => x.taken && !x.gid && !(BTM.on && x.kind === 'card') ? k : -1).filter(k => k >= 0), g: takenGids(), ex: exitOpen && !BTM.on ? 1 : 0, dn: BTM.on ? [...BTM.done] : [], mon: monSnap() }, from); break;
     case EV.SYNC:
       for (const k of d.it || []) takeItem(k);
       for (const g of d.g || []) takeItem(-1, null, g);
       if (d.ex) exitOpen = true;
+      for (const id of d.dn || []) BTM.done.add(id);
       if (d.mon) { MP.mon = d.mon; M.pos.copy(v3(d.mon.p)); }
       break;
     case EV.SFX: if (!isAuth()) mfx(d.k, d.p); break;
@@ -5478,7 +5489,8 @@ function onNet(code, d, from) {
       message(BTM.me ? `${who} is dead.` : `${who} was taken.`, 3.5);
       if (isAuth() && M.target === r) { M.target = null; M.state = 'wander'; M.path = null; M.catchup = false; }
       break;
-    case EV.WIN: if (r) r.won = true; BTM.esc.add(from); message(`${who} escaped!`, 3.5); break;
+    case EV.WIN: if (r) r.won = true; BTM.esc.add(from); if (BTM.on) BTM.done.add(from); message(`${who} escaped!`, 3.5); break;
+    case EV.OVER: if (from === BTM.monId) btmSurvived(d.n); break;
   }
 }
 Net.on('msg', onNet);
@@ -5673,16 +5685,27 @@ const showRoomDiff = diffButtons($('rDiffs'), roomDiff, d => { if (Net.isMaster(
 
 // one player (or, alone, you) is the monster. Touch a survivor and they die. R roars, G seeks (5 s or 10 s, 15 s cooldown; in Nightmare it never ends).
 const BTM = { on: false, me: false, solo: false, monId: null, bot: null, roarCd: 0, seekCd: 0, seekT: 0, saved: null, over: false,
-  dead: new Set(), esc: new Set(), pending: null, propRoom: '', t0: 0,
+  dead: new Set(), esc: new Set(), done: new Set(), bots: [], count: clamp(parseInt(store.get('bw_btmn') || '3', 10) || 3, 1, 8), pending: null, propRoom: '', t0: 0,
   mode: (new URLSearchParams(location.search).get('mode') || store.get('bw_mode')) === 'btm' ? 'btm' : 'survive' };
 const BTM_SOLO = new Set([1, 2, 4, 7]);
-const ROAR_CD = 5, SEEK_CD = 15;
+const ROAR_CD = 5, SEEK_CD = 15, NEED = 3, BOT_MAX = 8;
 function setMode(m) {
   BTM.mode = m === 'btm' ? 'btm' : 'survive'; store.set('bw_mode', BTM.mode);
   $('modeSurvive').setAttribute('aria-checked', String(BTM.mode !== 'btm')); $('modeBTM').setAttribute('aria-checked', String(BTM.mode === 'btm'));
   showDiff(BTM.mode === 'btm');
   const n = $('modeNote'); n.hidden = BTM.mode !== 'btm';
-  n.textContent = 'Alone: you are the monster and a survivor races to collect everything and escape. Catch it first. Works on levels 1, 2, 4 and 7. With friends: host a room, switch its mode to Be The Monster, and one of you is picked at random.';
+  n.textContent = 'You are the monster. Every survivor has to collect everything for themselves, and if 3 of them do, you lose. Alone: pick a level (1, 2, 4 or 7), then how many survivors to hunt. With friends: host a room and switch its mode to Be The Monster.';
+}
+// Be The Monster alone: how many survivors to hunt
+function askCount() {
+  showPanel('pCount');
+  const box = $('counts'); box.textContent = '';
+  for (let n = 1; n <= BOT_MAX; n++) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'count' + (n === BTM.count ? ' on' : ''); b.textContent = n; b.setAttribute('aria-label', `${n} survivor${n > 1 ? 's' : ''}`);
+    b.addEventListener('click', () => { BTM.count = n; store.set('bw_btmn', n); MP.on = false; startGame(); });
+    box.append(b); if (n === BTM.count && !MOBILE) b.focus({ preventScroll: true });
+  }
+  $('countNote').textContent = `Each survivor has to collect ${cardsNeeded() === 2 ? 'both' : 'all ' + numWord(cardsNeeded())} ${LV.items}. If ${NEED} of them manage it, you lose. With only 1 or 2 survivors, you lose when they all do. Each catch pays 10 coins.`;
 }
 $('modeSurvive').addEventListener('click', () => setMode('survive'));
 $('modeBTM').addEventListener('click', () => setMode('btm'));
@@ -5698,15 +5721,27 @@ function btmResolve() {
   if (!BTM_SOLO.has(LEVEL)) { setTimeout(() => message('Be The Monster alone needs levels 1, 2, 4 or 7. Survive instead.', 4), 4200); return null; }
   return { mp: false };
 }
+// Everyone collects their own set. Once NEED survivors (or all of them, if there are fewer) have everything, the monster has lost.
+function btmTotal() {
+  if (BTM.solo) return BTM.bots.length;
+  const s = new Set([...BTM.dead, ...BTM.esc, ...BTM.done]); for (const p of Net.players()) s.add(p.id); s.delete(BTM.monId); return s.size;
+}
+const btmNeed = () => Math.max(1, Math.min(NEED, btmTotal()));
+function btmDone(id, name) {
+  if (!BTM.on || BTM.done.has(id)) return; BTM.done.add(id);
+  const n = BTM.done.size, k = btmNeed(), you = id === Net.me() && !BTM.solo;
+  message(you ? `You have all the ${LV.items}! (${n}/${k}) ${n < k ? 'Get out, or stay alive until the others do.' : ''}` : `${name} got all the ${LV.items}! (${n}/${k})`, 4);
+  if (BTM.me) { tone(220, 0.5, 0.25, 'sawtooth', 0.6); setTimeout(() => tone(160, 0.8, 0.25, 'sawtooth', 0.6), 260); }
+}
 function btmBegin() {
   const r = btmResolve(); BTM.pending = null;
   if (!r) return;
   BTM.on = true; BTM.solo = !r.mp; BTM.monId = r.mp ? r.mo : 0; BTM.me = BTM.solo || r.mo === Net.me();
-  BTM.roarCd = 0; BTM.seekCd = 0; BTM.seekT = BTM.me && DIFF.cur.nm ? Infinity : 0; BTM.over = false; BTM.dead.clear(); BTM.esc.clear(); BTM.t0 = performance.now(); BTM.goneT = 0;
+  BTM.roarCd = 0; BTM.seekCd = 0; BTM.seekT = BTM.me && DIFF.cur.nm ? Infinity : 0; BTM.over = false; BTM.dead.clear(); BTM.esc.clear(); BTM.done.clear(); BTM.t0 = performance.now(); BTM.goneT = 0;
   if (phantom) phantom.visible = false; scareState = null;
   if (BTM.me) becomeMonster();
-  else { monster.visible = false; message(`${nameOf(r.mo)} is the monster. ${DIFF.cur.nm ? 'It is faster than you and it always sees you.' : 'If it touches you, you die.'}`, 5); }
-  if (BTM.solo) spawnBot();
+  else { monster.visible = false; message(`${nameOf(r.mo)} is the monster. ${DIFF.cur.nm ? 'It is faster than you and it always sees you.' : 'If it touches you, you die.'} Get all the ${LV.items} yourself: ${btmNeed() > 1 ? `when ${btmNeed()} of you have, you win.` : 'then you win.'}`, 7); }
+  if (BTM.solo) spawnBots();
 }
 function becomeMonster() {
   document.body.classList.add('monster');
@@ -5718,7 +5753,7 @@ function becomeMonster() {
   if (scene.fog && scene.fog.density) scene.fog.density *= 0.65;
   flash.color.set(0xff6a50); flash.angle = 0.75;
   $('tCall').textContent = 'ROAR'; $('tTab').textContent = 'SEEK';
-  message(BTM.solo ? 'YOU ARE THE MONSTER. A survivor is in here. Catch it before it gets out.' : 'YOU ARE THE MONSTER. Touch them and they die.', 5);
+  message(`YOU ARE THE MONSTER. Touch them and they die. ${(n => n > 1 ? `If ${n} of them get all the ${LV.items}, you lose.` : `If it gets all the ${LV.items}, you lose.`)(BTM.solo ? Math.min(NEED, BTM.count) : btmNeed())}`, 6);
   setTimeout(() => { if (BTM.me && started) play('roar', { vol: 1.2, rate: 0.85 }); }, 400);
 }
 function btmEnd() {
@@ -5730,7 +5765,7 @@ function btmEnd() {
   document.body.classList.remove('monster');
   $('tCall').textContent = 'CALL'; $('tTab').textContent = 'TAB';
   $('seekfx').classList.remove('on');
-  if (BTM.bot) { dropRemote(-1); BTM.bot = null; }
+  for (const B of BTM.bots) dropRemote(B.r.id); BTM.bots = [];
   if (monster) monster.visible = true;
   $('win').querySelector('h1').innerHTML = 'YOU <span>ESCAPED</span>';
   BTM.on = false; BTM.me = false; BTM.solo = false; BTM.monId = null;
@@ -5741,7 +5776,7 @@ function btmRoar() {
   BTM.roarCd = ROAR_CD;
   play('roar', { vol: 1.5, rate: rand(0.8, 0.92) }); shakeT = Math.max(shakeT, 0.35);
   if (MP.on) Net.send(EV.ROAR, { p: [player.pos.x, player.pos.y + 2, player.pos.z] });
-  if (BTM.bot && BTM.bot.r.pos.distanceTo(player.pos) < 45) BTM.bot.panic = 6;
+  for (const B of BTM.bots) if (B.r.pos.distanceTo(player.pos) < 45) B.panic = 6;
 }
 function btmSeek() {
   if (!BTM.me || !started || !player.alive || player.won) return;
@@ -5809,8 +5844,8 @@ function btmHud(dt) {
   se.querySelector('em').style.width = (BTM.seekT > 0 ? (DIFF.cur.nm ? 1 : BTM.seekT / DIFF.cur.seek) * 100 : (1 - BTM.seekCd / SEEK_CD) * 100).toFixed(1) + '%';
   se.querySelector('span').textContent = BTM.seekT > 0 ? (DIFF.cur.nm ? 'NO LIMIT' : 'SEEKING') : BTM.seekCd > 0 ? Math.ceil(BTM.seekCd) + 's' : 'SEEK';
   let txt;
-  if (BTM.solo) { const B = BTM.bot; txt = B && B.r.alive ? `The survivor has ${cardsTaken()}/${cardsNeeded()} ${LV.items}${exitOpen ? ' and the way out is OPEN' : ''}` : ''; }
-  else txt = `Survivors left: ${btmPrey().length} · caught ${BTM.dead.size}${BTM.esc.size ? ' · escaped ' + BTM.esc.size : ''}`;
+  const hd = $('obj').querySelector('.h'), ht = `Have all the ${LV.items}: ${BTM.done.size}/${btmNeed()}`; if (hd && hd.textContent !== ht) hd.textContent = ht;
+  txt = `Survivors left: ${btmPrey().length} · caught ${BTM.dead.size}${BTM.esc.size ? ' · escaped ' + BTM.esc.size : ''}`;
   if ($('btmLeft').textContent !== txt) $('btmLeft').textContent = txt;
 }
 // every frame while the mode is on (instead of the monster AI)
@@ -5819,7 +5854,7 @@ function btmUpdate(dt, t) {
     M.pos.copy(player.pos); monsterNear = 99;
     if (growl && AC) { growl.chase?.g.gain.setTargetAtTime(0, AC.currentTime, 0.2); growl.hunt?.g.gain.setTargetAtTime(0, AC.currentTime, 0.2); }
     btmHud(dt);
-    if (BTM.solo) botUpdate(dt);
+    if (BTM.solo) for (const B of BTM.bots) botUpdate(B, dt);
     // the touch that kills (not in the first seconds, while everyone is still spawning)
     let near = 99;
     const grace = performance.now() - BTM.t0 < 5000;
@@ -5827,15 +5862,16 @@ function btmUpdate(dt, t) {
       const d = Math.hypot(r.pos.x - player.pos.x, r.pos.z - player.pos.z); near = Math.min(near, d);
       if (!grace && !KA.on && d < 1.25 && Math.abs(r.pos.y - player.pos.y) < 1.6 && !(r.killT > performance.now())) {
         r.killT = performance.now() + 8000; r.ripped = true;
-        if (r.bot) { r.alive = false; addCoins(10); message('You caught the survivor. +10 coins', 3); }
+        if (r.bot) { r.alive = false; BTM.dead.add(r.id); addCoins(10); message(`You caught ${r.name}. +10 coins`, 3); for (const B of BTM.bots) if (B.r.pos.distanceTo(player.pos) < 25) B.panic = 6; }
         else { Net.send(EV.KILL, {}, r.id); message(`You caught ${r.name}.`, 3); setTimeout(() => { r.ripped = false; }, 8000); }
         btmKillStart(r);
       }
     }
     if (musicBus && AC) musicBus.gain.setTargetAtTime(near < 10 ? 0.6 : 0, AC.currentTime, near < 10 ? 0.4 : 2);
-    if (!BTM.solo && !BTM.over) {
+    if (!BTM.over && !KA.on) {
       const left = btmPrey().length;
-      if (left === 0 && !KA.on && (BTM.dead.size + BTM.esc.size > 0 || (Net.players().length <= 1 && performance.now() - BTM.t0 > 3000))) btmFinish();
+      if (BTM.done.size && BTM.done.size >= btmNeed()) btmFinish(true);
+      else if (left === 0 && (BTM.dead.size + BTM.esc.size > 0 || (Net.players().length <= 1 && performance.now() - BTM.t0 > 3000))) btmFinish();
     }
     return;
   }
@@ -5858,16 +5894,24 @@ function btmUpdate(dt, t) {
   M.state = st; M.catchup = st === 'chase';
   monsterPresent(dt, t, sp > 0.3 ? 1 : 0, sp);
 }
-function btmFinish() {
+function btmFinish(lost = false) {
   if (BTM.over) return; BTM.over = true;
   player.won = true; document.exitPointerLock?.();
-  const caught = BTM.solo ? (BTM.bot && !BTM.bot.r.alive ? 1 : 0) : BTM.dead.size, esc = BTM.solo ? (BTM.bot && BTM.bot.r.won ? 1 : 0) : BTM.esc.size;
-  $('win').querySelector('h1').innerHTML = caught && !esc ? 'THE HUNT <span>IS OVER</span>' : !caught && esc ? 'THEY <span>ESCAPED</span>' : !caught ? 'NOBODY <span>LEFT</span>' : 'THE HUNT <span>IS OVER</span>';
-  const tm = fmtTime(performance.now() - player.t0);
-  $('wintxt').textContent = BTM.solo ? (caught ? `You caught the survivor in ${tm}. It had found ${cardsTaken()}/${cardsNeeded()} ${LV.items}. +10 coins (you have ${SHOP.coins}).` : `The survivor got out of ${LV.place} after ${tm}. Faster next time.`)
-    : `You caught ${caught} of ${caught + esc} in ${tm}.${esc ? ` ${esc} got away.` : ''}`;
+  const caught = BTM.dead.size, esc = BTM.esc.size, tm = fmtTime(performance.now() - player.t0), n = BTM.done.size;
+  $('win').querySelector('h1').innerHTML = lost ? 'YOU <span>LOST</span>' : !caught && !esc ? 'NOBODY <span>LEFT</span>' : 'THE HUNT <span>IS OVER</span>';
+  $('wintxt').textContent = (lost ? `${n === 1 ? 'A survivor' : n + ' survivors'} got all the ${LV.items} in ${tm}. You caught ${caught} of ${btmTotal()}.` : `You caught ${caught} of ${btmTotal()} in ${tm}.${esc ? ` ${esc} got away.` : ''}`)
+    + (BTM.solo && caught ? ` +${caught * 10} coins (you have ${SHOP.coins}).` : '');
   $('win').style.display = 'flex';
-  if (MP.on) setTimeout(mpLeave, 300);
+  if (lost) play('sting', { vol: 0.8, rate: 0.6 });
+  if (MP.on) { if (lost) Net.send(EV.OVER, { n }); setTimeout(mpLeave, 300); }
+}
+// enough survivors have everything: whoever is still in there has won
+function btmSurvived(n) {
+  if (!BTM.on || BTM.me || !player.alive || player.won) return;
+  player.won = true; document.exitPointerLock?.();
+  $('win').querySelector('h1').innerHTML = 'YOU <span>SURVIVED</span>';
+  $('wintxt').textContent = `${n === 1 ? 'One of you' : n + ' of you'} got all the ${LV.items} in ${fmtTime(performance.now() - player.t0)}. The monster lost.`;
+  $('win').style.display = 'flex'; setTimeout(mpLeave, 300);
 }
 // what survivors hear and see when the monster player uses its powers
 function btmOnRoar(p) {
@@ -5883,13 +5927,24 @@ function btmOnSeek() {
 }
 
 // ---- the survivor bot (Be The Monster alone): runs between the items, flees from you, and makes for the exit
-function spawnBot() {
+const BOT_NAMES = ['Mia', 'Jake', 'Noah', 'Ava', 'Leo', 'Zoe', 'Max', 'Ruby', 'Finn', 'Ivy', 'Sam', 'Nora'];
+function spawnBots() {
   ensureRemoteSpots();
-  const r = getRemote(-1, 'Survivor');
-  r.bot = true; r.seen = true; r.alive = true; r.won = false; r.light = true; r.crouch = 0;
-  r.pos.set(L.spawn[0], L.spawn[1], L.spawn[2]); r.tpos.copy(r.pos);
-  BTM.bot = { r, path: null, pi: 0, goal: null, mode: 'collect', repath: 0, panic: 0, fleeT: 0, stuckT: 0, stuck: 0, last: r.pos.clone(), leaving: false, node: r.pos.clone() };
+  const at = new THREE.Vector3(L.spawn[0], L.spawn[1], L.spawn[2]), home = cellOf(at), names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
+  // the first wakes where you would have, the rest in the cells around it
+  const near = nav.walkable.map(n => nav.pos(n)).filter(p => Math.abs(p.y - at.y) < 1 && p.distanceTo(at) > 1.5 && p.distanceTo(at) < 25).sort((a, b) => a.distanceTo(at) - b.distanceTo(at));
+  const spots = [at]; for (const p of near) { if (spots.length >= BTM.count) break; if (astar(home, cellOf(p))) spots.push(p); }
+  BTM.bots = [];
+  for (let k = 0; k < BTM.count; k++) {
+    const r = getRemote(-1 - k, names[k]), p = spots[k % spots.length];
+    r.bot = true; r.seen = true; r.alive = true; r.won = false; r.light = true; r.crouch = 0;
+    r.pos.copy(p); r.tpos.copy(p);
+    BTM.bots.push({ r, got: new Set(), taste: items.map(() => rand(0.4, 1.6)), wait: k ? rand(0, 3) : 0, search: botSearch(), path: null, pi: 0, goal: null, mode: 'collect', repath: 0, panic: 0, fleeT: 0, stuckT: 0, stuck: 0, last: r.pos.clone(), leaving: false, node: r.pos.clone() });
+  }
 }
+// seconds spent looking around before going for the next thing, so that a big group is not done before you can get to them
+const botSearch = () => (4 + 13 * (BTM.count - 1)) / cardsNeeded() * rand(0.7, 1.3);
+const botLeft = B => items.filter((it, k) => it.kind === 'card' && !B.got.has(k));
 function botGoal(B) {
   const r = B.r;
   if (B.mode === 'flee') {
@@ -5900,19 +5955,25 @@ function botGoal(B) {
     }
     return best;
   }
-  const left = items.filter(it => it.kind === 'card' && !it.taken);
-  if (left.length) {
+  const left = botLeft(B);
+  if (left.length && B.search > 0) {
+    const c = []; for (let k = 0; k < 60 && c.length < 4; k++) { const p = randomCell(null), d = p.distanceTo(r.pos); if (Math.abs(p.y - r.pos.y) < 1 && d > 4 && d < 20) c.push(p); }
+    if (c.length) return c[0];
+  }
+  if (left.length) {   // the nearest, but they do not all agree on which one to try first
     const fl = it => clamp(Math.round(it.base / L.FH), 0, L.NF - 1) * L.FH;
-    left.sort((a, b) => a.obj.position.distanceTo(r.pos) + Math.abs(fl(a) - r.pos.y) * 6 - b.obj.position.distanceTo(r.pos) - Math.abs(fl(b) - r.pos.y) * 6);
-    const it = left[0]; return it.obj.position.clone().setY(fl(it));
+    const cost = a => (a.obj.position.distanceTo(r.pos) + Math.abs(fl(a) - r.pos.y) * 6) * B.taste[items.indexOf(a)]; if (!left.includes(B.want)) B.want = left.sort((a, b) => cost(a) - cost(b))[0];   // and once picked, it stays picked, or they pace between two forever
+    const it = B.want; return it.obj.position.clone().setY(fl(it));
   }
   const [ex, ez, efl] = L.exitAt || [21 * L.C, L.H * L.C, 1];
   return new THREE.Vector3(ex, efl * L.FH, Math.min(ez, L.H * L.C) - 1.5);
 }
-function botUpdate(dt) {
-  const B = BTM.bot; if (!B) return;
+function botUpdate(B, dt) {
   const r = B.r; if (!r.alive || r.won) return;
-  B.panic -= dt; B.repath -= dt;
+  B.panic -= dt; B.repath -= dt; B.wait -= dt;
+  if (KA.on && B.mode !== 'flee' && !B.leaving) { r.pace = 0; r.crouch = Math.min(1, r.crouch + dt * 4); if (B.panic <= 0) return; }   // someone is being killed: they duck and stay still
+  else r.crouch = Math.max(0, r.crouch - dt * 4);
+  if (B.mode === 'collect' && B.search > 0) { B.search -= dt; if (B.search <= 0) B.repath = 0; }
   const dP = r.pos.distanceTo(player.pos);
   const sees = dP < 11 && Math.abs(r.pos.y - player.pos.y) < 2.2 && lineOfSight(new THREE.Vector3(r.pos.x, r.pos.y + 1.5, r.pos.z), camera.position);
   if ((sees || dP < 5 || B.panic > 0) && B.mode !== 'flee' && !B.leaving) { B.mode = 'flee'; B.fleeT = rand(4, 6); B.path = null; B.repath = 0; if (sees && dP < 9) play('scream', { vol: 0.5, rate: rand(1.5, 1.7), at: r.pos.clone().setY(r.pos.y + 1.6) }); }
@@ -5920,12 +5981,12 @@ function botUpdate(dt) {
   // the exit is open: straight out
   const [ex, ez, efl] = L.exitAt || [21 * L.C, L.H * L.C, 1];
   const atExit = Math.hypot(r.pos.x - ex, r.pos.z - (Math.min(ez, L.H * L.C) - 1.5)) < 3 && Math.abs(r.pos.y - efl * L.FH) < 1.5;
-  const left = items.some(it => it.kind === 'card' && !it.taken);
+  const left = botLeft(B).length > 0;
   if (!left && atExit && !exitOpen) {
-    exitOpen = true; message(`The survivor is opening the ${LEVEL === 7 ? 'iron gate' : 'exit'}!`, 3.5);
+    exitOpen = true; message(`${r.name} is opening the ${LEVEL === 7 ? 'iron gate' : 'exit'}!`, 3.5);
     burst({ freq: 200, q: 1, dur: 1.5, vol: 0.5, pitchDrop: 0.5, at: r.pos.clone() }); tone(140, 1.2, 0.15, 'square', 0.5);
   }
-  if (exitOpen && atExit) B.leaving = true;
+  if (!left && exitOpen && atExit) B.leaving = true;
   let target = null;
   if (B.leaving) {
     // line up with the nearest opening (the doors, the gate), then straight out
@@ -5936,7 +5997,7 @@ function botUpdate(dt) {
   else {
     const stair = B.path && B.pi < B.path.length && B.from && Math.abs(B.path[B.pi].y - B.from.y) > 0.5;   // never re-plan halfway up a stair
     if (!B.path || B.pi >= B.path.length || (B.repath <= 0 && !stair)) {
-      B.repath = B.mode === 'flee' ? 1.5 : 3; B.from = r.pos.clone();
+      B.repath = B.mode === 'flee' ? 1.5 : B.search > 0 ? 15 : 3; B.from = r.pos.clone();
       B.goal = botGoal(B);
       const p = B.goal && astar(cellOf(r.pos), cellOf(B.goal));
       B.path = p ? p.map(n => nav.pos(n)) : B.node ? [B.node.clone()] : null; B.pi = p ? 1 : 0;
@@ -5947,6 +6008,7 @@ function botUpdate(dt) {
       if (Math.hypot(target.x - r.pos.x, target.z - r.pos.z) < 0.35) { if (B.pi < B.path.length - 1 || !B.goal || target !== B.path[B.path.length - 1]) B.node = target.clone(); if (Math.abs(target.y - r.pos.y) > 0.5 && Math.abs(target.y - B.from.y) > 0.5) r.pos.y = target.y; B.from = target.clone(); B.pi++; target = B.path[B.pi] || null; }
     }
   }
+  if (B.wait > 0 && B.mode !== 'flee' && !B.leaving) target = null;   // looking around
   const speed = B.mode === 'flee' || B.leaving ? 5.0 : 2.9;
   if (target) {
     const dx = target.x - r.pos.x, dz = target.z - r.pos.z, len = Math.hypot(dx, dz);
@@ -5961,16 +6023,19 @@ function botUpdate(dt) {
     const tot = Math.hypot(target.x - B.from.x, target.z - B.from.z), left = Math.hypot(target.x - r.pos.x, target.z - r.pos.z);
     r.pos.y = tot > 0.3 ? B.from.y + (target.y - B.from.y) * clamp(1 - left / tot, 0, 1) : target.y;
   } else { const gh = groundHeight(r.pos.x, r.pos.z, r.pos.y + 0.3); if (gh > r.pos.y - 2.5) r.pos.y += (gh - r.pos.y) * Math.min(1, dt * 12); }
-  r.tpos.copy(r.pos); r.tyaw = r.yaw; r.pace = speed; r.pitch = -0.1;
+  r.tpos.copy(r.pos); r.tyaw = r.yaw; r.pace = target ? speed : 0; r.pitch = -0.1;
   // pick things up
   for (let k = 0; k < items.length; k++) {
     const it = items[k];
-    if (it.kind !== 'card' || it.taken) continue;
-    if (Math.hypot(it.obj.position.x - r.pos.x, it.obj.position.z - r.pos.z) < 1.2 && Math.abs(it.base - r.pos.y) < 2.2) { takeItem(k, 'The survivor'); B.path = null; B.repath = 0; }
+    if (it.kind !== 'card' || B.got.has(k)) continue;
+    if (Math.hypot(it.obj.position.x - r.pos.x, it.obj.position.z - r.pos.z) < 1.2 && Math.abs(it.base - r.pos.y) < 2.2) {
+      B.got.add(k); B.path = null; B.repath = 0; B.wait = rand(1, 3); B.search = botSearch(); if (dP < 25) tone(880, 0.12, 0.06, 'triangle', 1.5);
+      if (!botLeft(B).length) btmDone(r.id, r.name);
+    }
   }
-  if (exitOpen && r.pos.z > L.exitZone[1] + 1.5) { r.won = true; message('The survivor escaped.', 3); setTimeout(btmFinish, 1200); return; }
+  if (B.leaving && r.pos.z > L.exitZone[1] + 1.5) { r.won = true; BTM.esc.add(r.id); message(`${r.name} escaped.`, 3); return; }
   // stuck? try another way
-  B.stuckT += dt;
+  if (B.wait > 0 && B.mode !== 'flee') { B.stuckT = 0; B.last.copy(r.pos); } else B.stuckT += dt;
   if (B.stuckT > 1.6) {
     if (r.pos.distanceTo(B.last) < 0.4) {
       B.path = null; B.repath = 0;
@@ -6272,7 +6337,6 @@ function killAnimEnd(finish = true) {
   $('hurt').style.opacity = 0; $('btm').style.visibility = '';
   if (KA.preview) { KA.preview = false; $('kaPrev').classList.remove('on'); $('start').style.display = 'flex'; showPanel('pShop'); renderShop(); return; }
   player.pitch = KA.pitch;
-  if (finish && BTM.solo && BTM.on) btmFinish();
 }
 // the shop's preview: plays on the title screen with a stand-in survivor
 function killPreview(kind) {
@@ -6285,7 +6349,7 @@ $('kaPrev').addEventListener('click', () => { if (KA.on && KA.preview) killAnimE
 renderer.domElement.addEventListener('click', () => { if (KA.on && KA.preview) killAnimEnd(); });
 
 // ------------------------------------------------------------------ main menu
-const PANELS = ['pMain', 'pLevels', 'pSettings', 'pMulti', 'pRoom', 'pShop'];
+const PANELS = ['pMain', 'pCount', 'pLevels', 'pSettings', 'pMulti', 'pRoom', 'pShop'];
 function showPanel(id) { for (const p of PANELS) $(p).hidden = p !== id; $('start').classList.remove('nm'); if (id === 'pLevels') showDiff(BTM.mode === 'btm'); const f = $(id).querySelector('button:not([disabled]),input'); if (f && !MOBILE) f.focus({ preventScroll: true }); }
 const mpStatus = t => { $('mpStatus').textContent = t; };
 // back to the title: after dying (3 s of black first), escaping or quitting
@@ -6308,7 +6372,7 @@ function toMenu(info = {}) {
   const st = $('start'); st.classList.remove('fadein'); void st.offsetWidth; st.classList.add('fadein'); st.style.display = 'flex';
   showPanel('pMain');
 }
-for (const b of document.querySelectorAll('#start .back')) b.addEventListener('click', () => showPanel('pMain'));
+for (const b of document.querySelectorAll('#start .back')) b.addEventListener('click', () => showPanel(b.dataset.to || 'pMain'));
 $('bSettings').addEventListener('click', () => { initAudio(); showPanel('pSettings'); });
 $('bMulti').addEventListener('click', mpOpen);
 async function mpOpen() {
@@ -6654,7 +6718,7 @@ load().then(() => {
 }).catch(e => { $('loadtxt').textContent = 'Could not load the level: ' + e.message; console.error(e); });
 
 // test hook (harmless in normal play)
-window.__dbg = { DIFF, DIFFS, diffLock, monsterBrain, forestBrain, updatePlayer, placeMonsterAwayFrom, BKR, FOREST, MALL, STORE, mallShift, get exitOpen() { return exitOpen; }, player, M, items, keys, tablet, toggleTablet, get deathT() { return AC && deathAudio0 != null ? AC.currentTime - deathAudio0 : null; }, get scareReturns() { return scareReturns; }, startScare: () => startScare(), get scare() { return scareState; }, setScareT: v => { scareT = v; }, setLocked: v => { locked = v; }, get voiceDb() { return voiceDb; }, get mic() { return !!mic; }, get musicGain() { return musicBus && musicBus.gain.value; }, sfxCount: () => Object.keys(SFX).length, get audio() { return AC && AC.state; }, get L() { return L; }, renderer, camera, scene, astar, cellOf, groundHeight, MP, remotes, toMenu, startGame, get started() { return started; }, Net, BTM, btmBegin, btmRoar, btmSeek, setMode, KA, SHOP, addCoins, killPreview, btmKillStart, KG, scareType: t => startScareDread(t, camera.position.clone(), lookDir()), get fearV() { return fearV; } };
+window.__dbg = { DIFF, DIFFS, diffLock, monsterBrain, forestBrain, updatePlayer, placeMonsterAwayFrom, BKR, FOREST, MALL, STORE, mallShift, get exitOpen() { return exitOpen; }, player, M, items, keys, tablet, toggleTablet, get deathT() { return AC && deathAudio0 != null ? AC.currentTime - deathAudio0 : null; }, get scareReturns() { return scareReturns; }, startScare: () => startScare(), get scare() { return scareState; }, setScareT: v => { scareT = v; }, setLocked: v => { locked = v; }, get voiceDb() { return voiceDb; }, get mic() { return !!mic; }, get musicGain() { return musicBus && musicBus.gain.value; }, sfxCount: () => Object.keys(SFX).length, get audio() { return AC && AC.state; }, get L() { return L; }, renderer, camera, scene, astar, cellOf, groundHeight, MP, remotes, toMenu, startGame, get started() { return started; }, Net, BTM, btmBegin, set look(v) { lookItem = v; }, set near(v) { nearExit = v; }, botUpdate, askCount, btmPrey, cardsNeeded, botLeft, interact, btmNeed, btmRoar, btmSeek, setMode, KA, SHOP, addCoins, killPreview, btmKillStart, KG, scareType: t => startScareDread(t, camera.position.clone(), lookDir()), get fearV() { return fearV; } };
 
 </script>
 </body>
