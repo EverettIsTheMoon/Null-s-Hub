@@ -272,6 +272,15 @@ body.mobile .pstats{grid-template-columns:1fr 1fr 1fr}
 #sub.face{background:#000 radial-gradient(circle at 50% 46%,#d8d0c0 0 9%,transparent 9.5%)}
 #sub.face span{font-size:clamp(70px,14vw,200px);color:#000;text-shadow:none}
 @media(prefers-reduced-motion:reduce){#fear.pulse{animation:none}}
+/* ---- kill shop ---- */
+#coins{font:600 17px "IBM Plex Sans Condensed",sans-serif;color:#f2c94c;margin:4px 0 8px}
+#shopList{display:grid;gap:8px;width:100%}
+.kill{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:10px 12px;background:#1d1a17;border:1px solid #4a443c;border-radius:4px}
+.kill.eq{border-color:var(--blood);background:linear-gradient(90deg,rgba(179,23,15,.32),#1d1a17)}
+.kill b{display:block;font-size:15px}.kill small{color:var(--dim);font-size:12px}
+.kill .price{color:#f2c94c;margin-left:4px}.kill button:disabled .price{color:#8a857c}
+#kaPrev{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:40;display:none;font:400 16px "Special Elite",serif;color:#e8d8c8;letter-spacing:.2em;text-shadow:0 0 8px #000;cursor:pointer}
+#kaPrev.on{display:block}
 /* ---- mode picker ---- */
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin:4px 0 6px}
 .mode{margin:0;padding:10px 12px;text-align:left;display:grid;gap:2px;background:#1d1a17;border:1px solid #4a443c;border-radius:4px;font-size:15px}
@@ -317,6 +326,7 @@ body.monster #tUse,body.monster #tLight{display:none}
       <button id="go" type="button" disabled>Singleplayer</button>
       <button id="bMulti" type="button" class="alt" disabled>Multiplayer</button>
       <button id="bSettings" type="button" class="alt">Settings</button>
+      <button id="bShop" type="button" class="alt">Kill Shop</button>
     </div>
     <details class="howto"><summary>Controls</summary>
       <div class="keys mousekeys">
@@ -365,6 +375,14 @@ body.monster #tUse,body.monster #tLight{display:none}
         <p class="small">Everyone you play with needs the same App ID and region.</p>
       </details>
     </div>
+    <button type="button" class="back alt">Back</button>
+  </section>
+
+  <section class="panel" id="pShop" hidden>
+    <h2>Kill Shop</h2>
+    <p class="small">What you do to them when you catch them in Be The Monster. Catch the survivor bot to earn <b>10 coins</b>. Preview any kill, even ones you don't own.</p>
+    <div id="coins">Coins: <b id="coinN">0</b></div>
+    <div id="shopList"></div>
     <button type="button" class="back alt">Back</button>
   </section>
 
@@ -429,7 +447,7 @@ body.monster #tUse,body.monster #tLight{display:none}
   <div id="oRoom"></div><div class="om"><i id="oFill"></i></div><div id="oHint"></div></div>
   <div class="tb2"><i id="tTabBatt"></i></div></div></div>
 <div id="died" role="alert" aria-live="assertive"><div class="dwrap"><h1>YOU DIED</h1><div class="drule"></div><p class="dlvl" id="diedLvl"></p><p class="dstats" id="diedStats"></p></div></div>
-<div id="fx"></div><div id="fear"></div><div id="black"></div><div id="grain"></div><div id="hurt"></div><div id="sub"><span></span></div>
+<div id="kaPrev">PREVIEW · click to skip</div><div id="fx"></div><div id="fear"></div><div id="black"></div><div id="grain"></div><div id="hurt"></div><div id="sub"><span></span></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script>
 /* Photon Realtime JS SDK 4.4.0 (c) Exit Games GmbH, from the npm package photon-realtime, Node websocket shim removed. License: https://www.photonengine.com/terms */
@@ -5695,7 +5713,7 @@ function btmUpdate(dt, t) {
       const d = Math.hypot(r.pos.x - player.pos.x, r.pos.z - player.pos.z); near = Math.min(near, d);
       if (!grace && !KA.on && d < 1.25 && Math.abs(r.pos.y - player.pos.y) < 1.6 && !(r.killT > performance.now())) {
         r.killT = performance.now() + 8000; r.ripped = true;
-        if (r.bot) { r.alive = false; message('You caught the survivor.', 3); }
+        if (r.bot) { r.alive = false; addCoins(10); message('You caught the survivor. +10 coins', 3); }
         else { Net.send(EV.KILL, {}, r.id); message(`You caught ${r.name}.`, 3); setTimeout(() => { r.ripped = false; }, 8000); }
         btmKillStart(r);
       }
@@ -5732,7 +5750,7 @@ function btmFinish() {
   const caught = BTM.solo ? (BTM.bot && !BTM.bot.r.alive ? 1 : 0) : BTM.dead.size, esc = BTM.solo ? (BTM.bot && BTM.bot.r.won ? 1 : 0) : BTM.esc.size;
   $('win').querySelector('h1').innerHTML = caught && !esc ? 'THE HUNT <span>IS OVER</span>' : !caught && esc ? 'THEY <span>ESCAPED</span>' : !caught ? 'NOBODY <span>LEFT</span>' : 'THE HUNT <span>IS OVER</span>';
   const tm = fmtTime(performance.now() - player.t0);
-  $('wintxt').textContent = BTM.solo ? (caught ? `You caught the survivor in ${tm}. It had found ${cardsTaken()}/${cardsNeeded()} ${LV.items}.` : `The survivor got out of ${LV.place} after ${tm}. Faster next time.`)
+  $('wintxt').textContent = BTM.solo ? (caught ? `You caught the survivor in ${tm}. It had found ${cardsTaken()}/${cardsNeeded()} ${LV.items}. +10 coins (you have ${SHOP.coins}).` : `The survivor got out of ${LV.place} after ${tm}. Faster next time.`)
     : `You caught ${caught} of ${caught + esc} in ${tm}.${esc ? ` ${esc} got away.` : ''}`;
   $('win').style.display = 'flex';
   if (MP.on) setTimeout(mpLeave, 300);
@@ -5884,11 +5902,11 @@ function buildHuman(shirt, seed = 0) {
   const head = new THREE.Group(); pivot.add(head);
   add(new THREE.SphereGeometry(0.115, 18, 14), skin, 0, 0, 0, head).scale.set(0.92, 1.1, 1);
   add(new THREE.SphereGeometry(0.122, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hair, 0, 0.025, 0.012, head).scale.set(0.95, 1.08, 1.04);
-  for (const x of [-0.04, 0.04]) { add(new THREE.SphereGeometry(0.016, 8, 6), dark, x, 0.02, -0.1, head); }
+  const eyes = [-0.04, 0.04].map(x => add(new THREE.SphereGeometry(0.016, 8, 6), dark, x, 0.02, -0.1, head));
   add(new THREE.BoxGeometry(0.025, 0.04, 0.03), skin, 0, -0.01, -0.112, head);                      // nose
   add(new THREE.BoxGeometry(0.045, 0.008, 0.01), dark, 0, -0.055, -0.104, head);                   // mouth
   for (const x of [-0.11, 0.11]) add(new THREE.SphereGeometry(0.025, 8, 6), skin, x, 0, 0, head).scale.set(0.5, 1, 0.8);   // ears
-  return { g, rig, chest, pivot, head, legs, arms, skin };
+  return { g, rig, chest, pivot, head, legs, arms, skin, eyes };
 }
 // walk cycle and crouch, driven from updateRemotes
 function poseHuman(h, phase, walk, crouch, run, t) {
@@ -5903,26 +5921,66 @@ function poseHuman(h, phase, walk, crouch, run, t) {
   h.arms[1].sh.rotation.x = 1.05 + Math.sin(t * 1.3) * 0.02; h.arms[1].el.rotation.x = 0.35;
 }
 
-// ---- Be The Monster: the kill. You grab them, tear the head off with the spine still attached, and hold it up.
-// Everything is built in camera space, so it plays the same wherever you are.
+// ---- Be The Monster: kills. Four of them; punch-and-stomp is free, the others cost coins in the Kill Shop.
+// Built in the world at your eye, facing where you look, so the camera can look down at what is on the floor.
+const KILLS = [
+  { id: 'stomp', name: 'Punch & Stomp', desc: 'One punch knocks them flat. Then you stomp until they stop moving.', price: 0, len: 4.4 },
+  { id: 'spine', name: 'Spine Rip', desc: 'Tear the head off with the spine still attached, and hold it up.', price: 50, len: 5.2 },
+  { id: 'twist', name: 'Neck Snap', desc: 'Take their head in both hands and twist until it breaks.', price: 50, len: 4.0 },
+  { id: 'eyes', name: 'Eye Gouge', desc: 'Fingers straight into the eyes. Hold them there.', price: 50, len: 4.6 },
+];
+const SHOP = {
+  get coins() { return Math.max(0, parseInt(store.get('bw_coins') || '0', 10) || 0); },
+  set coins(v) { store.set('bw_coins', String(Math.max(0, Math.floor(v)))); },
+  get owned() { let o; try { o = JSON.parse(store.get('bw_kills') || '[]'); } catch (e) { o = []; } return new Set(['stomp', ...(Array.isArray(o) ? o : [])]); },
+  get sel() { const s = store.get('bw_kill'); return this.owned.has(s) ? s : 'stomp'; },
+};
+function addCoins(n) { SHOP.coins = SHOP.coins + n; renderShop(); }
+function renderShop() {
+  const box = $('shopList'); if (!box) return;
+  $('coinN').textContent = SHOP.coins;
+  const owned = SHOP.owned, sel = SHOP.sel; box.textContent = '';
+  for (const k of KILLS) {
+    const row = document.createElement('div'); row.className = 'kill' + (sel === k.id ? ' eq' : '');
+    const info = document.createElement('div'), b = document.createElement('b'), sm = document.createElement('small');
+    b.textContent = k.name; sm.textContent = k.desc; info.append(b, sm);
+    const pv = document.createElement('button'); pv.type = 'button'; pv.className = 'sm alt'; pv.textContent = 'Preview';
+    pv.addEventListener('click', () => killPreview(k.id));
+    const act = document.createElement('button'); act.type = 'button'; act.className = 'sm';
+    if (sel === k.id) { act.textContent = 'Equipped'; act.disabled = true; act.className = 'sm alt'; }
+    else if (owned.has(k.id)) { act.textContent = 'Equip'; act.addEventListener('click', () => { store.set('bw_kill', k.id); renderShop(); tone(900, 0.08, 0.1, 'triangle', 1.3); }); }
+    else {
+      act.innerHTML = `Buy <span class="price">${k.price}</span>`; act.disabled = SHOP.coins < k.price;
+      if (act.disabled) act.title = `You need ${k.price - SHOP.coins} more coins`;
+      act.addEventListener('click', () => {
+        if (SHOP.coins < k.price) return;
+        SHOP.coins = SHOP.coins - k.price; store.set('bw_kills', JSON.stringify([...SHOP.owned, k.id])); store.set('bw_kill', k.id);
+        renderShop(); tone(660, 0.1, 0.15, 'triangle', 1.5); setTimeout(() => tone(990, 0.25, 0.12, 'triangle'), 110);
+      });
+    }
+    row.append(info, pv, act); box.append(row);
+  }
+}
+$('bShop').addEventListener('click', () => { initAudio(); renderShop(); showPanel('pShop'); });
+renderShop();
+
 const KA = { on: false };
-const KA_LEN = 5.2;
 function kaMat(c, extra = {}) { return LOW ? new THREE.MeshLambertMaterial({ color: c, ...extra }) : new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, ...extra }); }
-function kaClawArm(side, skinM, clawM) {
+function kaClawArm(side, skinM, clawM, thick = 1) {
   const a = new THREE.Group();
-  const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.06, 0.95, 10).rotateX(-Math.PI / 2).translate(0, 0, -0.47), skinM); a.add(fore);
+  a.add(new THREE.Mesh(new THREE.CylinderGeometry(0.035 * thick, 0.06 * thick, 0.95, 10).rotateX(-Math.PI / 2).translate(0, 0, -0.47), skinM));
   for (let k = 0; k < 5; k++) {   // sinew ridges
-    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.5, 5).rotateX(-Math.PI / 2).translate(0, 0, -0.3), skinM);
-    s.position.set(Math.cos(k * 1.3) * 0.035, Math.sin(k * 1.3) * 0.035, -0.2); a.add(s);
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.012 * thick, 0.016 * thick, 0.5, 5).rotateX(-Math.PI / 2).translate(0, 0, -0.3), skinM);
+    s.position.set(Math.cos(k * 1.3) * 0.035 * thick, Math.sin(k * 1.3) * 0.035 * thick, -0.2); a.add(s);
   }
   const hand = new THREE.Group(); hand.position.z = -0.95; a.add(hand);
-  hand.add(new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8).scale(1.1, 0.7, 1.2), skinM));
+  hand.add(new THREE.Mesh(new THREE.SphereGeometry(0.075 * thick, 10, 8).scale(1.1, 0.7, 1.2), skinM));
   const claws = [];
   for (let k = 0; k < 5; k++) {
-    const f = new THREE.Group(); const x = (k - 2) * 0.035, thumb = k === (side < 0 ? 4 : 0);
+    const f = new THREE.Group(); const x = (k - 2) * 0.035 * thick, thumb = k === (side < 0 ? 4 : 0);
     f.position.set(x, thumb ? -0.04 : 0.01, -0.06); f.rotation.y = (k - 2) * 0.12;
-    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.017, 0.12, 6).rotateX(-Math.PI / 2).translate(0, 0, -0.06), skinM); f.add(seg);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.11, 6).rotateX(-Math.PI / 2).translate(0, 0, -0.17), clawM); f.add(tip);
+    f.add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.017, 0.12, 6).rotateX(-Math.PI / 2).translate(0, 0, -0.06), skinM));
+    f.add(new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.11, 6).rotateX(-Math.PI / 2).translate(0, 0, -0.17), clawM));
     hand.add(f); claws.push(f);
   }
   return { a, hand, claws };
@@ -5933,149 +5991,294 @@ function kaSpine(boneM, fleshM) {
     const s = new THREE.Group(); s.position.y = i ? -0.048 : 0; prev.add(s);
     const w = 0.03 - i * 0.0006;
     s.add(new THREE.Mesh(new THREE.CylinderGeometry(w, w * 1.05, 0.034, 8), boneM));
-    const pr = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.02, 0.04), boneM); pr.position.set(0, -0.006, 0.03); pr.rotation.x = 0.5; s.add(pr);          // spinous process
+    const pr = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.02, 0.04), boneM); pr.position.set(0, -0.006, 0.03); pr.rotation.x = 0.5; s.add(pr);
     for (const x of [-1, 1]) { const tr = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.012, 0.012), boneM); tr.position.set(x * 0.035, 0, 0.008); s.add(tr); }
     if (i % 2 === 0) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.022 + Math.random() * 0.012, 6, 5), fleshM); f.position.set(rand(-0.02, 0.02), -0.02, rand(-0.02, 0.02)); s.add(f); }
     s.visible = false; segs.push(s); prev = s;
   }
-  // torn strands hanging off it
   for (let k = 0; k < 3; k++) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.003, 0.25 + k * 0.1, 4).translate(0, -(0.125 + k * 0.05), 0), fleshM); st.position.set(rand(-0.03, 0.03), -0.01, rand(-0.02, 0.03)); top.add(st); st.visible = false; segs.push(st); }
   return { top, segs };
 }
 let _bloodGeo = null;
 function kaBlood(at, vel, n, spread = 1.5, size = 1) {
   if (!_bloodGeo) _bloodGeo = new THREE.SphereGeometry(0.012, 5, 4);
-  for (let k = 0; k < n && KA.blood.length < 260; k++) {
+  for (let k = 0; k < n && KA.blood.length < 280; k++) {
     const m = new THREE.Mesh(_bloodGeo, KA.bloodM); m.position.copy(at); m.scale.setScalar(size * rand(0.6, 2.2));
     KA.root.add(m); KA.blood.push({ m, v: vel.clone().add(new THREE.Vector3(rand(-spread, spread), rand(-spread, spread) * 0.7, rand(-spread, spread))), life: rand(0.6, 1.6) });
   }
 }
-function btmKillStart(r) {
-  const root = new THREE.Group(); camera.add(root);
-  Object.assign(KA, { on: true, t: 0, r, root, blood: [], ripped: false, dripT: 0, pitch: player.pitch, roared: false, gore: false });
+const kaLocal = o => { const p = new THREE.Vector3(); o.getWorldPosition(p); return KA.root.worldToLocal(p); };
+// start a kill. r: the victim (a remote player or the bot); opt.preview: played from the shop, on the title screen
+function btmKillStart(r, kind = SHOP.sel, opt = {}) {
+  const def = KILLS.find(k => k.id === kind) || KILLS[0];
+  const root = new THREE.Group(); scene.add(root);
+  const preview = !!opt.preview, yaw = preview ? opt.yaw : player.yaw;
+  const eye = preview ? opt.eye : camera.position.y - player.pos.y;
+  root.position.copy(camera.position); root.rotation.set(0, yaw, 0);
+  Object.assign(KA, { on: true, kind: def.id, len: def.len, preview, yaw, eye, t: 0, r, root, blood: [], ripped: false, dripT: 0,
+    pitch: preview ? -0.05 : player.pitch, pitchTo: -0.05, flags: {} });
   KA.bloodM = new THREE.MeshBasicMaterial({ color: 0x4a0000 });
-  // see it properly: the red monster vision fades to a dim, warm light for the kill
-  KA.light = { c: ambient.color.getHex(), i: ambient.intensity, fc: flash.color.getHex() };
+  KA.light = { c: ambient.color.getHex(), i: ambient.intensity, fc: flash.color.getHex(), fi: flash.intensity };
   ambient.color.set(0x8a6a58); ambient.intensity = 0.7; flash.color.set(0xffe2c8);
-  const h = buildHuman(r.av.shirt ?? 0x3989e8, r.id); KA.h = h; root.add(h.g);
-  h.g.rotation.y = Math.PI; h.g.position.set(0, -1.95, -1.7);
-  h.g.traverse(o => { if (o.isMesh) o.castShadow = false; });
-  const mskin = kaMat(0x3a302a), claw = kaMat(0x1a1410, { metalness: 0.2 });
+  const h = buildHuman((r && r.av && r.av.shirt) ?? 0x3989e8, r ? r.id : 1); KA.h = h; root.add(h.g);
+  h.g.rotation.y = Math.PI; h.g.traverse(o => { if (o.isMesh) o.castShadow = false; });
+  KA.base = -eye;
+  h.g.position.set(0, KA.base, def.id === 'stomp' ? -1.35 : -1.7);
+  const mskin = kaMat(0x6a5646, { emissive: 0x140a06 }), claw = kaMat(0x1a1410, { metalness: 0.2 });
+  KA.mskin = mskin;
   KA.arms = [-1, 1].map(side => { const c = kaClawArm(side, mskin, claw); root.add(c.a); c.a.position.set(side * 0.34, -0.5, -0.22); return c; });
-  const bone = kaMat(0xe6dac2), flesh = kaMat(0x8a0a0a, LOW ? {} : { roughness: 0.25 });
-  KA.spine = kaSpine(bone, flesh);
-  KA.stumpM = flesh;
-  // grab: they scream
-  play('scream', { vol: 1.0, rate: rand(1.35, 1.5) }); play('growllow', { vol: 1.2, rate: 0.7 });
+  KA.flesh = kaMat(0x8a0a0a, LOW ? {} : { roughness: 0.25 });
+  KA.restL = new THREE.Vector3(-0.36, -0.85, -0.75); KA.restR = new THREE.Vector3(0.36, -0.85, -0.75);
+  if (def.id === 'spine') KA.spine = kaSpine(kaMat(0xe6dac2), KA.flesh);
+  if (def.id === 'stomp') { KA.leg = kaClawArm(1, mskin, claw, 1.9); root.add(KA.leg.a); KA.leg.a.visible = false; KA.leg.a.position.set(0.08, -0.15, -2.05); }
+  if (def.id !== 'stomp') { play('scream', { vol: 1.0, rate: rand(1.35, 1.5) }); play('growllow', { vol: 1.2, rate: 0.7 }); }
+  else play('growl', { vol: 1.2, rate: 0.75 });
   $('btm').style.visibility = 'hidden';
-  shakeT = Math.max(shakeT, 0.3);
+  if (!preview) shakeT = Math.max(shakeT, 0.3);
 }
-// aim an arm (built along -z) from its shoulder at a point in camera space
 function kaReach(c, to, curl) {
   const d = to.clone().sub(c.a.position), len = d.length();
   c.a.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), d.normalize());
-  c.a.scale.set(1, 1, Math.max(0.3, len / 1.02));
+  c.a.scale.set(c.a.scale.x, c.a.scale.y, Math.max(0.3, len / 1.02));
   for (const f of c.claws) f.rotation.x = -curl * 1.1;
 }
+const kaEase = (T, a, b) => clamp((T - a) / (b - a), 0, 1), kaSm = x => x * x * (3 - 2 * x);
+// held up by the head, kicking and clawing at your arms
+function kaStruggle(T, k) {
+  const h = KA.h, pull = kaSm(kaEase(T, 0, 0.35));
+  h.g.position.set(Math.sin(T * 23) * 0.02 * k, KA.base + pull * 0.2 + kaEase(T, 0.35, 1.3) * 0.1, -1.7 + pull * 0.9);
+  h.g.rotation.z = Math.sin(T * 17) * 0.06 * k;
+  for (const l of h.legs) { const ph = T * 14 + l.hip.position.x * 40; l.hip.rotation.x = Math.sin(ph) * 0.5 * k; l.knee.rotation.x = -Math.abs(Math.sin(ph)) * 0.8 * k; }
+  h.arms[0].sh.rotation.set(1.3 + Math.sin(T * 19) * 0.45 * k, 0, -0.7); h.arms[1].sh.rotation.set(1.2 + Math.cos(T * 21) * 0.45 * k, 0, 0.7);
+  h.arms[0].el.rotation.x = h.arms[1].el.rotation.x = 0.8 + Math.sin(T * 25) * 0.3 * k;
+}
+// let go: they drop and go over backwards, limp
+function kaFall(T, t0) {
+  const h = KA.h, f = kaEase(T, t0, t0 + 0.75), s = f * f;
+  if (KA.fallY == null) { KA.fallY = h.g.position.y; KA.fallZ = h.g.position.z; }
+  h.g.position.y = KA.fallY + (KA.base - KA.fallY) * Math.min(1, f * 2.2);
+  h.g.position.z = KA.fallZ - s * 0.3;
+  h.g.rotation.x = -kaSm(f) * 1.5; h.g.rotation.z = f * 0.18;
+  for (const a of h.arms) { a.sh.rotation.x = 1.3 * (1 - f) + 0.15; a.sh.rotation.z = a.sh.position.x > 0 ? 0.5 * f + 0.1 : -0.5 * f - 0.1; a.el.rotation.x = 0.2; }
+  for (const l of h.legs) { l.hip.rotation.x = 0.15 * f; l.knee.rotation.x = -0.3 * f; }
+  h.chest.rotation.x = 0.15 * f;
+  return f;
+}
+function kaHurt(v) { $('hurt').style.opacity = Math.max(parseFloat($('hurt').style.opacity || 0), v); }
 function killAnimUpdate(dt) {
-  const T = (KA.t += dt), h = KA.h, [L_, R_] = KA.arms;
-  const ease = (a, b) => clamp((T - a) / (b - a), 0, 1), sm = x => x * x * (3 - 2 * x);
-  // camera settles level, a little shake while it struggles
-  KA.pitch += (-0.05 - KA.pitch) * Math.min(1, dt * 6);
-  camera.rotation.set(0, 0, 0); camera.rotateY(player.yaw); camera.rotateX(KA.pitch);
-  const struggle = T > 0.3 && T < 1.35 ? 1 : 0;
-  if (struggle && !reduceMotion) { const k = 0.012; camera.position.x += rand(-k, k); camera.position.y += rand(-k, k); }
-  // the victim: dragged in, lifted, kicking
-  const pull = sm(ease(0, 0.35));
-  const headP = new THREE.Vector3();
-  if (!KA.ripped) {
-    h.g.position.set(Math.sin(T * 23) * 0.02 * struggle, -1.95 + pull * 0.2 + ease(0.35, 1.3) * 0.1, -1.7 + pull * 0.9);
-    h.g.rotation.z = Math.sin(T * 17) * 0.06 * struggle;
-    for (const l of h.legs) l.hip.rotation.x = Math.sin(T * 14 + l.hip.position.x * 40) * 0.5 * struggle;
-    for (const l of h.legs) l.knee.rotation.x = -Math.abs(Math.sin(T * 14 + l.hip.position.x * 40)) * 0.8 * struggle;
-    h.arms[0].sh.rotation.set(1.3 + Math.sin(T * 19) * 0.45, 0, -0.7); h.arms[1].sh.rotation.set(1.2 + Math.cos(T * 21) * 0.45, 0, 0.7);   // clawing at your arms
-    h.arms[0].el.rotation.x = h.arms[1].el.rotation.x = 0.8 + Math.sin(T * 25) * 0.3;
-    h.head.rotation.set(-0.25 + Math.sin(T * 13) * 0.15, Math.sin(T * 9) * 0.3, 0);
-  }
-  h.head.getWorldPosition(headP); KA.root.worldToLocal(headP);
-  // the claws: one closes over the head, one pins the shoulder
-  const chestP = new THREE.Vector3(); h.chest.getWorldPosition(chestP); KA.root.worldToLocal(chestP);
-  const reach = sm(ease(0.05, 0.4));
-  const restL = new THREE.Vector3(-0.36, -0.85, -0.75), restR = new THREE.Vector3(0.36, -0.85, -0.75);
-  if (!KA.ripped) {
-    kaReach(R_, restR.clone().lerp(headP.clone().add(new THREE.Vector3(0.02, 0.1, 0.06)), reach), reach);
-    kaReach(L_, restL.clone().lerp(chestP.clone().add(new THREE.Vector3(-0.12, 0.35, 0.05)), reach), reach);
-  }
-  // the rip
-  if (T > 1.3 && !KA.ripped) {
-    KA.ripped = true;
-    KA.trophy = new THREE.Group(); KA.root.add(KA.trophy); KA.trophy.position.copy(headP);
-    KA.trophy.attach(h.head);
-    KA.spine.top.position.set(0, -0.12, 0.01); h.head.add(KA.spine.top);
-    const neck = new THREE.Mesh(new THREE.CircleGeometry(0.055, 12).rotateX(Math.PI / 2), KA.stumpM); neck.position.y = -0.12; h.head.add(neck);
-    const stump = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12).rotateX(-Math.PI / 2), KA.stumpM); stump.position.y = 0.56; h.chest.add(stump);
-    KA.bodyY = h.g.position.y; KA.neckLocal = new THREE.Vector3(0, 0.56, 0);
-    // crack, tear, and the sound it makes
-    burst({ freq: 160, q: 0.7, dur: 0.45, vol: 1.2, pitchDrop: 0.4 }); burst({ freq: 2400, q: 0.5, dur: 0.6, vol: 0.5, pitchDrop: 0.3 });
-    burst({ freq: 700, q: 1.5, dur: 0.9, vol: 0.6 }); play('sting', { vol: 1.2, rate: 0.75 }); tone(48, 1, 0.6, 'sine', 0.5);
-    $('hurt').style.opacity = 1; shakeT = Math.max(shakeT, 0.7);
-    kaBlood(headP.clone().add(new THREE.Vector3(0, -0.15, 0)), new THREE.Vector3(0, 2.2, 0.6), 110, 1.8);
-  }
-  if (KA.ripped) {
-    const k = sm(ease(1.3, 1.75));
-    // up and towards you, the spine sliding out of the body vertebra by vertebra
-    const held = new THREE.Vector3(0.1, -0.05, -0.62).lerp(new THREE.Vector3(0.1, 0.02 + Math.sin(T * 2.2) * 0.02, -0.66), ease(1.75, 2.5));
-    KA.trophy.position.lerpVectors(KA.trophy.position.clone(), held, Math.min(1, dt * (T < 1.75 ? 10 : 4)));
-    KA.trophy.rotation.set(0.25 + Math.sin(T * 3.1) * 0.08, Math.sin(T * 1.7) * 0.35 + 0.3, Math.sin(T * 2.3) * 0.12);
-    const shown = Math.floor(clamp((T - 1.3) / 0.45, 0, 1) * KA.spine.segs.length);
-    KA.spine.segs.forEach((s, i) => { s.visible = i < shown; });
-    // it hangs and swings: every vertebra lags the one above it
-    KA.spine.segs.slice(0, 16).forEach((s, i) => {
-      const w = 0.12 + i * 0.03;
-      s.rotation.x = Math.sin(T * 5.5 - i * 0.55) * w + (T < 2 ? Math.sin(T * 30) * 0.05 : 0);
-      s.rotation.z = Math.cos(T * 4.1 - i * 0.5) * w * 0.8;
-    });
-    kaReach(R_, KA.trophy.position.clone().add(new THREE.Vector3(0.02, 0.12, 0.06)), 1);
-    kaReach(L_, restL.clone().lerp(new THREE.Vector3(-0.5, -1.1, -0.2), ease(1.4, 2)), 0.3);
-    // the body drops away
-    const fall = ease(1.35, 2.1);
-    h.g.position.y = KA.bodyY - fall * fall * 1.3; h.g.rotation.x = -fall * 0.9; h.g.rotation.z = fall * 0.25;
-    for (const a of h.arms) { a.sh.rotation.x = 1.3 * (1 - fall) + 0.2; a.el.rotation.x = 0.2; }
-    for (const l of h.legs) { l.hip.rotation.x = Math.sin(T * 30) * 0.15 * (1 - fall); l.knee.rotation.x = -0.4 * fall; }
-    // the neck fountains for a moment, then everything drips
-    if (T < 2.2) { const np = new THREE.Vector3(); h.chest.localToWorld(np.copy(KA.neckLocal)); KA.root.worldToLocal(np); kaBlood(np, new THREE.Vector3(0, 2.6, 0.3), 3, 0.5, 1.3); }
-    KA.dripT -= dt;
-    if (KA.dripT <= 0) {
-      KA.dripT = rand(0.04, 0.12);
-      const segs = KA.spine.segs.slice(0, 16).filter(s => s.visible), tip = segs[Math.floor(Math.random() * segs.length)];
-      if (tip) { const p = new THREE.Vector3(); tip.getWorldPosition(p); KA.root.worldToLocal(p); kaBlood(p, new THREE.Vector3(0, -0.3, 0), 1, 0.08, 1.2); }
-    }
-    if (!KA.roared && T > 1.9) { KA.roared = true; play('roar', { vol: 1.5, rate: 0.82 }); shakeT = Math.max(shakeT, 0.4); }
-    if (!KA.gore && T > 2.6) { KA.gore = true; burst({ freq: 400, q: 2, dur: 0.3, vol: 0.25 }); }
-  }
+  const T = (KA.t += dt), h = KA.h, [L_, R_] = KA.arms, F = KA.flags;
+  KA.pitch += (KA.pitchTo - KA.pitch) * Math.min(1, dt * 4);
+  camera.rotation.set(0, 0, 0); camera.rotateY(KA.yaw); camera.rotateX(KA.pitch);
+  if (KA.kind === 'spine') kaSpineAnim(T, dt, h, L_, R_);
+  else if (KA.kind === 'twist') kaTwistAnim(T, dt, h, L_, R_, F);
+  else if (KA.kind === 'eyes') kaEyesAnim(T, dt, h, L_, R_, F);
+  else kaStompAnim(T, dt, h, L_, R_, F);
   $('hurt').style.opacity = Math.max(0, parseFloat($('hurt').style.opacity || 0) - dt * 0.8);
-  // blood: thrown out, falling
   for (let i = KA.blood.length - 1; i >= 0; i--) {
     const b = KA.blood[i]; b.v.y -= 9.8 * dt; b.m.position.addScaledVector(b.v, dt); b.life -= dt;
-    if (b.life <= 0 || b.m.position.y < -2.5) { KA.root.remove(b.m); KA.blood.splice(i, 1); }
+    if (b.m.position.y < KA.base + 0.01) { b.m.position.y = KA.base + 0.01; b.v.set(0, 0, 0); b.m.scale.y = 0.25; }   // splats on the floor
+    if (b.life <= 0) { KA.root.remove(b.m); KA.blood.splice(i, 1); }
   }
-  // the arms lower at the end, and it's over
-  if (T > KA_LEN - 0.5) { const e = ease(KA_LEN - 0.5, KA_LEN); KA.root.position.y = -e * 0.9; }
-  if (T >= KA_LEN) killAnimEnd();
+  if (T > KA.len - 0.5) { const e = kaEase(T, KA.len - 0.5, KA.len); for (const c of KA.arms) c.a.position.y = -0.5 - e * 0.9; if (KA.leg) KA.leg.a.position.y = -0.15 + e * 1.5; }
+  if (T >= KA.len) killAnimEnd();
+}
+// 1. the spine
+function kaSpineAnim(T, dt, h, L_, R_) {
+  if (!KA.ripped) {
+    kaStruggle(T, T > 0.3 && T < 1.35 ? 1 : 0);
+    h.head.rotation.set(-0.25 + Math.sin(T * 13) * 0.15, Math.sin(T * 9) * 0.3, 0);
+    const reach = kaSm(kaEase(T, 0.05, 0.4)), headP = kaLocal(h.head), chestP = kaLocal(h.chest);
+    kaReach(R_, KA.restR.clone().lerp(headP.clone().add(new THREE.Vector3(0.02, 0.1, 0.06)), reach), reach);
+    kaReach(L_, KA.restL.clone().lerp(chestP.clone().add(new THREE.Vector3(-0.12, 0.35, 0.05)), reach), reach);
+    if (T > 1.3) {
+      KA.ripped = true;
+      KA.trophy = new THREE.Group(); KA.root.add(KA.trophy); KA.trophy.position.copy(headP); KA.trophy.attach(h.head);
+      KA.spine.top.position.set(0, -0.12, 0.01); h.head.add(KA.spine.top);
+      const neck = new THREE.Mesh(new THREE.CircleGeometry(0.055, 12).rotateX(Math.PI / 2), KA.flesh); neck.position.y = -0.12; h.head.add(neck);
+      const stump = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12).rotateX(-Math.PI / 2), KA.flesh); stump.position.y = 0.56; h.chest.add(stump);
+      KA.bodyY = h.g.position.y;
+      burst({ freq: 160, q: 0.7, dur: 0.45, vol: 1.2, pitchDrop: 0.4 }); burst({ freq: 2400, q: 0.5, dur: 0.6, vol: 0.5, pitchDrop: 0.3 });
+      burst({ freq: 700, q: 1.5, dur: 0.9, vol: 0.6 }); play('sting', { vol: 1.2, rate: 0.75 }); tone(48, 1, 0.6, 'sine', 0.5);
+      kaHurt(1); shakeT = Math.max(shakeT, 0.7);
+      kaBlood(headP.clone().add(new THREE.Vector3(0, -0.15, 0)), new THREE.Vector3(0, 2.2, 0.6), 110, 1.8);
+    }
+    return;
+  }
+  const held = new THREE.Vector3(0.1, -0.05, -0.62).lerp(new THREE.Vector3(0.1, 0.02 + Math.sin(T * 2.2) * 0.02, -0.66), kaEase(T, 1.75, 2.5));
+  KA.trophy.position.lerp(held, Math.min(1, dt * (T < 1.75 ? 10 : 4)));
+  KA.trophy.rotation.set(0.25 + Math.sin(T * 3.1) * 0.08, Math.sin(T * 1.7) * 0.35 + 0.3, Math.sin(T * 2.3) * 0.12);
+  const shown = Math.floor(clamp((T - 1.3) / 0.45, 0, 1) * KA.spine.segs.length);
+  KA.spine.segs.forEach((s, i) => { s.visible = i < shown; });
+  KA.spine.segs.slice(0, 16).forEach((s, i) => {   // it hangs and swings: every vertebra lags the one above it
+    const w = 0.12 + i * 0.03;
+    s.rotation.x = Math.sin(T * 5.5 - i * 0.55) * w + (T < 2 ? Math.sin(T * 30) * 0.05 : 0);
+    s.rotation.z = Math.cos(T * 4.1 - i * 0.5) * w * 0.8;
+  });
+  kaReach(R_, KA.trophy.position.clone().add(new THREE.Vector3(0.02, 0.12, 0.06)), 1);
+  kaReach(L_, KA.restL.clone().lerp(new THREE.Vector3(-0.5, -1.1, -0.2), kaEase(T, 1.4, 2)), 0.3);
+  const fall = kaEase(T, 1.35, 2.1);
+  h.g.position.y = KA.bodyY - fall * fall * 1.3; h.g.rotation.x = -fall * 0.9; h.g.rotation.z = fall * 0.25;
+  for (const a of h.arms) { a.sh.rotation.x = 1.3 * (1 - fall) + 0.2; a.el.rotation.x = 0.2; }
+  if (T < 2.2) { const np = h.chest.localToWorld(new THREE.Vector3(0, 0.56, 0)); KA.root.worldToLocal(np); kaBlood(np, new THREE.Vector3(0, 2.6, 0.3), 3, 0.5, 1.3); }
+  KA.dripT -= dt;
+  if (KA.dripT <= 0) {
+    KA.dripT = rand(0.04, 0.12);
+    const segs = KA.spine.segs.slice(0, 16).filter(s => s.visible), tip = segs[Math.floor(Math.random() * segs.length)];
+    if (tip) kaBlood(kaLocal(tip), new THREE.Vector3(0, -0.3, 0), 1, 0.08, 1.2);
+  }
+  if (!KA.flags.roar && T > 1.9) { KA.flags.roar = true; play('roar', { vol: 1.5, rate: 0.82 }); shakeT = Math.max(shakeT, 0.4); }
+}
+// 2. the neck: both hands on the head, a slow turn, then the crack
+function kaTwistAnim(T, dt, h, L_, R_, F) {
+  const held = T < 1.75;
+  if (held) kaStruggle(T, T > 0.3 && T < 1.05 ? 1 : 0.15);
+  const reach = kaSm(kaEase(T, 0.05, 0.45));
+  // the turn: slow and straining, then it gives all at once
+  const strain = kaEase(T, 0.55, 1.05) * 0.55, snap = kaSm(kaEase(T, 1.05, 1.17)) * 1.9;
+  const turn = strain + snap;
+  h.head.rotation.set(-0.15 + (T > 1.17 ? 0.35 : 0), turn + (T < 1.05 ? Math.sin(T * 40) * 0.03 : 0), T > 1.17 ? 0.45 : 0);
+  if (T > 1.05 && !F.crack) {
+    F.crack = true;
+    burst({ freq: 2600, q: 4, dur: 0.06, vol: 1.1 }); setTimeout(() => burst({ freq: 1800, q: 3, dur: 0.08, vol: 0.9 }), 45); setTimeout(() => burst({ freq: 3400, q: 5, dur: 0.05, vol: 0.7 }), 90);
+    burst({ freq: 140, q: 0.8, dur: 0.3, vol: 0.9, pitchDrop: 0.5 }); play('sting', { vol: 1, rate: 0.85 }); tone(52, 0.8, 0.5, 'sine', 0.6);
+    kaHurt(0.6); shakeT = Math.max(shakeT, 0.45);
+    h.legs.forEach(l => { l.hip.rotation.x = 0; l.knee.rotation.x = 0; });
+  }
+  if (T > 1.17 && T < 1.75) { h.legs.forEach((l, i) => { l.knee.rotation.x = -0.15 - Math.abs(Math.sin(T * 50 + i)) * 0.25 * (1.75 - T); }); h.arms.forEach(a => { a.sh.rotation.x = 0.3; a.sh.rotation.z = a.sh.position.x > 0 ? 0.15 : -0.15; a.el.rotation.x = 0.1; }); }
+  // a little blood from the mouth once it breaks
+  if (T > 1.2 && T < 2.4) { KA.dripT -= dt; if (KA.dripT <= 0) { KA.dripT = 0.07; const m = h.head.localToWorld(new THREE.Vector3(0, -0.06, -0.1)); KA.root.worldToLocal(m); kaBlood(m, new THREE.Vector3(0, -0.2, 0), 1, 0.1, 1); } }
+  const headP = kaLocal(h.head);
+  if (held) {
+    kaReach(L_, KA.restL.clone().lerp(headP.clone().add(new THREE.Vector3(-0.13, 0.02, 0.03)), reach), reach * 0.8);
+    kaReach(R_, KA.restR.clone().lerp(headP.clone().add(new THREE.Vector3(0.13, 0.02, 0.03)), reach), reach * 0.8);
+  } else {
+    const e = kaEase(T, 1.75, 2.2);
+    kaReach(L_, headP.clone().add(new THREE.Vector3(-0.2, 0.1, 0.1)).lerp(KA.restL, e), 0.3);
+    kaReach(R_, headP.clone().add(new THREE.Vector3(0.2, 0.1, 0.1)).lerp(KA.restR, e), 0.3);
+    kaFall(T, 1.75); KA.pitchTo = -0.42; L_.a.visible = R_.a.visible = e < 1;
+    if (!F.thud && T > 2.25) { F.thud = true; burst({ freq: 90, q: 1, dur: 0.4, vol: 0.9, pitchDrop: 0.5 }); }
+  }
+}
+// 3. the eyes: two claws pushed in, held while they scream
+function kaEyesAnim(T, dt, h, L_, R_, F) {
+  const held = T < 2.7;
+  if (held) kaStruggle(T, T > 0.3 && T < 2.6 ? (T > 1.25 ? 1.6 : 1) : 0.2);
+  h.head.rotation.set(-0.1 + (T > 1.25 && held ? Math.sin(T * 31) * 0.08 : 0), Math.sin(T * 23) * (T > 1.25 && held ? 0.12 : 0.25), 0);
+  const reach = kaSm(kaEase(T, 0.05, 0.45)), headP = kaLocal(h.head), chestP = kaLocal(h.chest);
+  const eyeP = h.eyes.map(kaLocal), mid = eyeP[0].clone().add(eyeP[1]).multiplyScalar(0.5);
+  // two fingers straight, the rest curled
+  const push = kaEase(T, 1.0, 1.25) - kaEase(T, 2.5, 2.7);
+  if (held) {
+    kaReach(L_, KA.restL.clone().lerp(chestP.clone().add(new THREE.Vector3(-0.12, 0.35, 0.05)), reach), reach);
+    const at = mid.clone().add(new THREE.Vector3(0, 0.01, 0.11 - push * 0.11));
+    kaReach(R_, KA.restR.clone().lerp(at.add(new THREE.Vector3(0, 0, 0.17)), reach), 0);
+    R_.claws.forEach((f, i) => { f.rotation.x = i === 1 || i === 3 ? 0 : -1.3; f.rotation.y = i === 1 ? -0.1 : i === 3 ? 0.1 : f.rotation.y; });
+  } else {
+    const e = kaEase(T, 2.7, 3.1);
+    kaReach(L_, KA.restL.clone().lerp(new THREE.Vector3(-0.5, -1.1, -0.2), e), 0.3);
+    kaReach(R_, mid.clone().add(new THREE.Vector3(0.05, 0.05, 0.3)).lerp(KA.restR, e), 0.4);
+    kaFall(T, 2.75); KA.pitchTo = -0.42; L_.a.visible = R_.a.visible = e < 1;
+    if (!F.thud && T > 3.25) { F.thud = true; burst({ freq: 90, q: 1, dur: 0.4, vol: 0.9, pitchDrop: 0.5 }); }
+  }
+  if (T > 1.25 && !F.in) {
+    F.in = true; h.eyes.forEach(e => { e.material = KA.flesh; e.scale.setScalar(1.6); });
+    burst({ freq: 600, q: 1.2, dur: 0.5, vol: 0.8 }); burst({ freq: 3000, q: 0.6, dur: 0.3, vol: 0.5 });
+    play('scream', { vol: 1.3, rate: rand(1.55, 1.7) }); play('sting', { vol: 1.1, rate: 0.9 }); kaHurt(0.7); shakeT = Math.max(shakeT, 0.5);
+    for (const p of eyeP) kaBlood(p, new THREE.Vector3(0, 0.8, 1.2), 30, 0.9);
+  }
+  if (T > 1.25) {   // blood runs out of them, and down the face once you let go
+    KA.dripT -= dt;
+    if (KA.dripT <= 0 && T < 3.6) { KA.dripT = T < 2.7 ? 0.03 : 0.08; for (const e of h.eyes) kaBlood(kaLocal(e), T < 2.7 ? new THREE.Vector3(0, 0.6, 0.9) : new THREE.Vector3(0, -0.3, 0), T < 2.7 ? 2 : 1, T < 2.7 ? 0.6 : 0.08, 1.1); }
+  }
+  if (T > 2.7 && !F.out) { F.out = true; burst({ freq: 800, q: 1, dur: 0.3, vol: 0.5 }); play('scream', { vol: 0.5, rate: 0.9 }); }
+}
+// 4. punch and stomp (free): one punch, they go down, you stomp until they stop moving
+function kaStompAnim(T, dt, h, L_, R_, F) {
+  // they stand there, flashlight up, for half a second
+  if (!F.hit) {
+    h.g.position.set(0, KA.base, -1.35);
+    h.head.rotation.set(-0.05, Math.sin(T * 8) * 0.1, 0);
+    h.arms[0].sh.rotation.set(0.9, 0, -0.3); h.arms[1].sh.rotation.set(1.1, 0, 0.3); h.arms[0].el.rotation.x = h.arms[1].el.rotation.x = 1.1;   // hands up, too late
+  }
+  const face = kaLocal(h.head).add(new THREE.Vector3(0, 0, 0.12));
+  // wind up, then the fist goes through
+  const wind = kaSm(kaEase(T, 0.05, 0.35)), throwK = kaSm(kaEase(T, 0.35, 0.47));
+  const cocked = new THREE.Vector3(0.5, -0.45, -0.35);
+  if (T < 0.9) kaReach(R_, KA.restR.clone().lerp(cocked, wind).lerp(face, throwK), 1);
+  else kaReach(R_, face.clone().lerp(KA.restR, kaEase(T, 0.9, 1.3)), 1);
+  kaReach(L_, KA.restL.clone().lerp(new THREE.Vector3(-0.42, -0.7, -0.6), wind), 0.6);
+  if (T > 0.47 && !F.hit) {
+    F.hit = true; F.hitZ = h.g.position.z;
+    burst({ freq: 120, q: 0.9, dur: 0.3, vol: 1.3, pitchDrop: 0.4 }); burst({ freq: 1800, q: 1, dur: 0.12, vol: 0.8 }); play('sting', { vol: 0.8, rate: 1.1 });
+    kaHurt(0.55); shakeT = Math.max(shakeT, 0.5);
+    kaBlood(face.clone(), new THREE.Vector3(0, 0.8, -2.2), 40, 1.1);
+  }
+  if (F.hit) {
+    // thrown back off their feet
+    const k = kaEase(T, 0.47, 1.05), s = kaSm(k);
+    h.g.position.z = F.hitZ - s * 0.45; h.g.position.y = KA.base + Math.sin(k * Math.PI) * 0.12;
+    h.g.rotation.x = -s * 1.52;
+    h.head.rotation.x = -0.6 * (1 - s) + 0.2 * s;
+    h.arms.forEach(a => { a.sh.rotation.x = 2.4 * s + 0.4; a.sh.rotation.z = a.sh.position.x > 0 ? 0.9 * s : -0.9 * s; a.el.rotation.x = 0.3; });
+    h.legs.forEach((l, i) => { l.hip.rotation.x = 0.3 * Math.sin(k * Math.PI) + (i ? 0.1 : -0.05) * s; l.knee.rotation.x = -0.4 * Math.sin(k * Math.PI); });
+    if (k >= 1 && !F.land) { F.land = true; burst({ freq: 80, q: 1, dur: 0.45, vol: 1.1, pitchDrop: 0.5 }); shakeT = Math.max(shakeT, 0.25); }
+  }
+  // look down at them, step in, stomp: chest, chest, then the head
+  if (T > 1.05) KA.pitchTo = -0.6;
+  if (T > 1.2) { L_.a.visible = R_.a.visible = false; }
+  const leg = KA.leg;
+  if (T > 1.3) {
+    leg.a.visible = true;
+    const chest = kaLocal(h.chest).add(new THREE.Vector3(0, 0.12, 0)), head = kaLocal(h.head).add(new THREE.Vector3(0, 0.14, 0));
+    const stomps = [1.7, 2.35, 3.0];
+    let tgt = chest, lift = 0.75;
+    for (let n = 0; n < stomps.length; n++) {
+      const t0 = stomps[n] - 0.42, t1 = stomps[n];
+      if (T >= t0 - 0.25) { tgt = n === 2 ? head : chest; const up = kaEase(T, t0 - 0.25, t0), down = kaEase(T, t0, t1); lift = 0.85 * kaSm(up) * (1 - down * down); }
+      if (T >= t1 && !F['s' + n]) {
+        F['s' + n] = true;
+        burst({ freq: n === 2 ? 220 : 110, q: 0.8, dur: 0.35, vol: 1.3, pitchDrop: 0.4 }); burst({ freq: 2200, q: 0.7, dur: 0.18, vol: n === 2 ? 0.9 : 0.5 });
+        play('mstomp', { vol: 1.4, rate: rand(0.75, 0.85) }); kaHurt(n === 2 ? 0.8 : 0.45); shakeT = Math.max(shakeT, n === 2 ? 0.6 : 0.4);
+        kaBlood(tgt.clone(), new THREE.Vector3(0, 1.6, 0), n === 2 ? 90 : 35, n === 2 ? 1.6 : 1.1, 1.2);
+        h.chest.scale.set(1.1, 0.75, 1.15);
+        if (n === 2) { h.head.scale.set(1.45, 0.32, 1.35); KA.pool = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2), KA.bloodM); KA.pool.position.copy(head).setY(KA.base + 0.008); KA.pool.scale.setScalar(0.1); KA.root.add(KA.pool); }
+        // the body jerks each time
+        h.legs.forEach(l => { l.knee.rotation.x = -0.7; }); h.arms.forEach(a => { a.el.rotation.x = 1.0; });
+      }
+    }
+    const foot = tgt.clone().add(new THREE.Vector3(0.03, lift, 0.05));
+    leg.a.position.set(0.32, 0.05 + lift * 0.3, -2.25);
+    kaReach(leg, foot, 0.2);
+    // twitching, slower and slower
+    if (F.s0) h.legs.forEach((l, i) => { l.knee.rotation.x += (-0.2 - l.knee.rotation.x) * Math.min(1, dt * 3) + Math.sin(T * 40 + i) * 0.04 * Math.max(0, 3.6 - T); });
+    if (KA.pool) KA.pool.scale.setScalar(Math.min(1.4, KA.pool.scale.x + dt * 0.9));
+    if (F.s2 && !F.roar && T > 3.3) { F.roar = true; play('roar', { vol: 1.4, rate: 0.85 }); }
+  }
 }
 function killAnimEnd(finish = true) {
   if (!KA.on) return;
-  KA.on = false; camera.remove(KA.root);
+  KA.on = false; scene.remove(KA.root);
   KA.root.traverse(o => { if (o.geometry && o.geometry !== _bloodGeo) o.geometry.dispose(); if (o.material) o.material.dispose(); });
-  KA.root = null; KA.h = null; KA.blood = [];
-  if (KA.light) { ambient.color.setHex(KA.light.c); ambient.intensity = KA.light.i; flash.color.setHex(KA.light.fc); KA.light = null; }
+  KA.root = null; KA.h = null; KA.blood = []; KA.leg = null; KA.pool = null; KA.fallY = null; KA.spine = null;
+  if (KA.light) { ambient.color.setHex(KA.light.c); ambient.intensity = KA.light.i; flash.color.setHex(KA.light.fc); flash.intensity = KA.light.fi; KA.light = null; }
   $('hurt').style.opacity = 0; $('btm').style.visibility = '';
+  if (KA.preview) { KA.preview = false; $('kaPrev').classList.remove('on'); $('start').style.display = 'flex'; showPanel('pShop'); renderShop(); return; }
   player.pitch = KA.pitch;
   if (finish && BTM.solo && BTM.on) btmFinish();
 }
+// the shop's preview: plays on the title screen with a stand-in survivor
+function killPreview(kind) {
+  if (KA.on || started) return;
+  initAudio(); if (AC && AC.state === 'suspended') AC.resume();
+  $('start').style.display = 'none'; $('kaPrev').classList.add('on');
+  camera.position.y = L.spawn[1] + 1.95;   // the monster's eye height
+  btmKillStart({ id: 2, av: { shirt: 0x3989e8 } }, kind, { preview: true, yaw: camera.rotation.y, eye: 1.95 });
+}
+$('kaPrev').addEventListener('click', () => { if (KA.on && KA.preview) killAnimEnd(); });
+renderer.domElement.addEventListener('click', () => { if (KA.on && KA.preview) killAnimEnd(); });
 
 // ------------------------------------------------------------------ main menu
-const PANELS = ['pMain', 'pLevels', 'pSettings', 'pMulti', 'pRoom'];
+const PANELS = ['pMain', 'pLevels', 'pSettings', 'pMulti', 'pRoom', 'pShop'];
 function showPanel(id) { for (const p of PANELS) $(p).hidden = p !== id; const f = $(id).querySelector('button:not([disabled]),input'); if (f && !MOBILE) f.focus({ preventScroll: true }); }
 const mpStatus = t => { $('mpStatus').textContent = t; };
 // back to the title: after dying (3 s of black first), escaping or quitting
@@ -6403,6 +6606,8 @@ function tick() {
     if (monsterNear < 16 && heartT < 0 && player.alive) { heartbeat(); heartT = 0.35 + monsterNear / 16 * 0.7; }
     if (heartGain) heartGain.gain.value = monsterNear < 16 ? (1 - monsterNear / 16) * 0.8 : 0;
     if (droneGain) droneGain.gain.value = 0.12 + (monsterNear < 20 ? (1 - monsterNear / 20) * 0.25 : 0);
+  } else if (!started && KA.on && KA.preview) {
+    killAnimUpdate(dt); flash.intensity = 10;
   } else if (!started) {
     // idle: slow camera drift at spawn for the title screen
     camera.position.set(L.spawn[0], L.spawn[1] + 1.5, L.spawn[2]);
@@ -6439,7 +6644,7 @@ load().then(() => {
 }).catch(e => { $('loadtxt').textContent = 'Could not load the level: ' + e.message; console.error(e); });
 
 // test hook (harmless in normal play)
-window.__dbg = { BKR, FOREST, MALL, STORE, mallShift, get exitOpen() { return exitOpen; }, player, M, items, keys, tablet, toggleTablet, get deathT() { return AC && deathAudio0 != null ? AC.currentTime - deathAudio0 : null; }, get scareReturns() { return scareReturns; }, startScare: () => startScare(), get scare() { return scareState; }, setScareT: v => { scareT = v; }, setLocked: v => { locked = v; }, get voiceDb() { return voiceDb; }, get mic() { return !!mic; }, get musicGain() { return musicBus && musicBus.gain.value; }, sfxCount: () => Object.keys(SFX).length, get audio() { return AC && AC.state; }, get L() { return L; }, renderer, camera, scene, astar, cellOf, groundHeight, MP, remotes, toMenu, startGame, get started() { return started; }, Net, BTM, btmBegin, btmRoar, btmSeek, setMode, KA, scareType: t => startScareDread(t, camera.position.clone(), lookDir()), get fearV() { return fearV; } };
+window.__dbg = { BKR, FOREST, MALL, STORE, mallShift, get exitOpen() { return exitOpen; }, player, M, items, keys, tablet, toggleTablet, get deathT() { return AC && deathAudio0 != null ? AC.currentTime - deathAudio0 : null; }, get scareReturns() { return scareReturns; }, startScare: () => startScare(), get scare() { return scareState; }, setScareT: v => { scareT = v; }, setLocked: v => { locked = v; }, get voiceDb() { return voiceDb; }, get mic() { return !!mic; }, get musicGain() { return musicBus && musicBus.gain.value; }, sfxCount: () => Object.keys(SFX).length, get audio() { return AC && AC.state; }, get L() { return L; }, renderer, camera, scene, astar, cellOf, groundHeight, MP, remotes, toMenu, startGame, get started() { return started; }, Net, BTM, btmBegin, btmRoar, btmSeek, setMode, KA, SHOP, addCoins, killPreview, btmKillStart, scareType: t => startScareDread(t, camera.position.clone(), lookDir()), get fearV() { return fearV; } };
 
 </script>
 </body>
