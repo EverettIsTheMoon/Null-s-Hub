@@ -24,7 +24,7 @@ for view in views:
         if view=='cam': scn.camera=O['KillCam']
         else:
             V=O['Victim']; h=V.matrix_world@V.pose.bones['head'].head
-            off={'side':(1.6,-.35,.15),'left':(-1.6,-.35,.15),'close':(.75,-.55,.25),'closeL':(-.75,-.55,.25),'wide':(3.2,-.4,.4),'back':(.6,1.3,.5),'under':(.1,-.75,-.35),'top':(0,-.3,1.5)}[view]
+            off={'side':(1.6,-.35,.15),'left':(-1.6,-.35,.15),'close':(.75,-.55,.25),'closeL':(-.75,-.55,.25),'wide':(3.2,-.4,.4),'back':(.6,1.3,.5),'under':(.1,-.75,-.35),'top':(0,-.3,1.5),'front':(.25,-.62,-.12)}[view]
             c.location=h+Vector(off); tgt=h+Vector((0,-.2 if view in('side','left','wide') else 0,-.05 if view!='wide' else -.5))
             c.rotation_euler=(tgt-c.location).to_track_quat('-Z','Y').to_euler(); c.data.lens=30; scn.camera=c
         p=D+f'r/_d{os.getpid()}.png'; scn.render.filepath=p; bpy.ops.render.render(write_still=True); ims.append(Image.open(p).convert('RGB').copy())

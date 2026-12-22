@@ -1,7 +1,7 @@
 # how much floor each kill needs: the 30 cm squares the survivor's body passes over. -> foot.json
 import pickle, json
 out={}
-for k in ('spine','twist','eyes','stomp','jaw','heart','half','feast'):
+for k in ('spine','twist','eyes','stomp','jaw','heart','half','feast','choke'):
     fr,ev=pickle.load(open(f'rec_{k}.pkl','rb')); S={}
     for F in fr:
         for b,m in F[1][0].items():

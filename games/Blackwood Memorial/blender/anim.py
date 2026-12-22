@@ -270,7 +270,8 @@ def k_stomp():
         if f in (52, 63, 107): ev.append(dict(f=f + 5, type='step'))
     return fr, ev
 exec(compile(open(DIR + 'anim2.py').read(), 'anim2.py', 'exec'))
-KILLS = {'spine': k_spine, 'twist': k_twist, 'eyes': k_eyes, 'stomp': k_stomp, 'jaw': k_jaw, 'heart': k_heart, 'half': k_half, 'feast': k_feast}
+exec(compile(open(DIR + 'anim3.py').read(), 'anim3.py', 'exec'))
+KILLS = {'spine': k_spine, 'twist': k_twist, 'eyes': k_eyes, 'stomp': k_stomp, 'jaw': k_jaw, 'heart': k_heart, 'half': k_half, 'feast': k_feast, 'choke': k_choke}
 
 def pack(o):
     if isinstance(o, Matrix): return ('$M', [tuple(r) for r in o])

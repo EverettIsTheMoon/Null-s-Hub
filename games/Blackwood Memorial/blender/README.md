@@ -20,3 +20,7 @@ After `export.py`:
 - `foot.py` measures the floor each kill needs; the game uses it to turn the kill away from walls.
 
 `hands.py` and `touch.py` are close-up checks of the hands.
+
+## Throat Crush
+
+`anim3.py` (run by `anim.py`, name `choke`). Its two recorded sounds, `sfx/choke.mp3` and `sfx/neckcrush.mp3`, are cut from CC0 (public domain) recordings on freesound.org: 194720 "Guy choking" (pfranzen), 826999 "Gurgling-Choking" (JadeW40), 134025 "Necksnap_build" (danielrutterfilms) and 355052 "Bone Crunch" (GreatNate98).
