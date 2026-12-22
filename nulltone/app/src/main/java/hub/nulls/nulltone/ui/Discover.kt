@@ -45,7 +45,8 @@ fun HomeScreen() {
     val ui = LocalUi.current; val db = ui.app.db
     val recent by remember { db.recent(12) }.collectAsStateWithLifecycle(emptyList())
     val most by remember { db.mostPlayed(12) }.collectAsStateWithLifecycle(emptyList())
-    val feed = viewModel(key = "home") { Loader { ui.app.catalog.home() } }
+    val who = ui.app.session.account.collectAsStateWithLifecycle().value?.let { it.handle + it.name + it.channel }.orEmpty()
+    val feed = viewModel(key = "home$who") { Loader { ui.app.catalog.home() } }
     val explore = viewModel(key = "explore") { Loader { ui.app.catalog.explore() } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding()) {
         item {

@@ -198,8 +198,19 @@ fun LibraryScreen() {
         }
         if (lists.isEmpty()) wide("none") { Text("Make one here, or add a song to a new playlist from its menu.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(lists, key = { "l${it.id}" }) { p -> Tile(p.name, songs(p.count), p.art, false, { ui.navigate("playlist/${p.id}") }) }
+        when (val mine = ui.library) {
+            null -> Unit
+            Load.Busy -> { wide("mine") { Text("From your YouTube Music", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp)) }; wide("mineBusy") { LinearProgressIndicator(Modifier.fillMaxWidth()) } }
+            is Load.Failed -> wide("mineFailed") { Message(Icons.Rounded.CloudOff, "Couldn't load your YouTube Music library", mine.reason, action = "Try again") { ui.accountChanged() } }
+            is Load.Ready -> listOf("Playlists" to mine.value.playlists, "Albums" to mine.value.albums, "Artists" to mine.value.artists).forEach { (name, list) ->
+                if (list.isNotEmpty()) {
+                    wide("mine$name") { Text("$name on YouTube Music", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp)) }
+                    items(list, key = { "m${it.key}" }) { e -> Tile(e.title, e.subtitle, e.art, e is ArtistEntry, { ui.open(e) }) }
+                }
+            }
+        }
         if (saved.isNotEmpty()) {
-            wide("saved") { Text("Saved from YouTube Music", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp)) }
+            wide("saved") { Text("Saved on this phone", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp)) }
             items(saved, key = { "s${it.id}" }) { r -> Tile(r.title, r.subtitle, r.art, r.kind == "artist", { ui.open(r.toEntry()) }) }
         }
     }

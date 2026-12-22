@@ -31,6 +31,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -71,6 +72,8 @@ import kotlin.math.roundToInt
 enum class Pane { Art, Lyrics, Queue }
 val MiniHeight = 64.dp
 val NavHeight = 64.dp
+/** Glass bars float clear of the bottom edge. */
+val GlassLift = 8.dp
 
 private class Window(val rect: Rect, val radius: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = Outline.Rounded(RoundRect(rect, CornerRadius(radius)))
@@ -79,12 +82,12 @@ private fun mix(a: Rect, b: Rect, t: Float) = Rect(lerp(a.left, b.left, t), lerp
 
 /** [open] runs from 0, the mini bar, to 1, full screen. One surface does both, so it can be stopped anywhere by hand. */
 @Composable
-fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, onLyricsOptions: () -> Unit, onSync: () -> Unit) {
+fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, prefs: hub.nulls.nulltone.data.Prefs, onLyricsOptions: () -> Unit, onSync: () -> Unit) {
     val ui = LocalUi.current; val player = ui.player
     val track = player.current ?: return
     val scope = rememberCoroutineScope(); val haptic = LocalHapticFeedback.current; val density = LocalDensity.current
     var pane by rememberSaveablePane()
-    val target = rememberTint(track.art)
+    val target = rememberPlayerTint(track.art, prefs, darkTheme); val glass = LocalGlass.current
     val base by animateColorAsState(target.base, tween(700), label = "base"); val lift by animateColorAsState(target.lift, tween(700), label = "lift")
     val accent by animateColorAsState(target.accent, tween(700), label = "accent")
     val tint = Tint(base, lift, accent)
@@ -113,7 +116,8 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, onLyricsOptions:
         val top = bars.getTop(density).toFloat(); val bottom = bars.getBottom(density).toFloat()
         fun px(d: Dp) = with(density) { d.toPx() }
         val wide = maxHeight < 560.dp
-        val mini = Rect(px(8.dp), h - bottom - px(NavHeight + MiniHeight + 6.dp), w - px(8.dp), h - bottom - px(NavHeight + 6.dp))
+        val under = NavHeight + 6.dp + if (glass != null) GlassLift else 0.dp
+        val mini = Rect(px(8.dp), h - bottom - px(under + MiniHeight), w - px(8.dp), h - bottom - px(under))
         val full = Rect(0f, 0f, w, h)
         val travel = mini.top
 
@@ -130,15 +134,20 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, onLyricsOptions:
         val artSmall = Rect(Offset(px(24.dp), stageTop), Size(px(56.dp), px(56.dp)))
 
         val drag = rememberDraggableState { d -> scope.launch { open.snapTo((open.value - d / travel).coerceIn(0f, 1f)) } }
+        // As glass, the bar is its own pane; the full player fades in over it as it opens.
+        val resting by remember { derivedStateOf { open.value < .3f } }
+        if (glass != null && resting) Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(mini.left.roundToInt(), mini.top.roundToInt()) }.size(with(density) { mini.width.toDp() }, MiniHeight)
+            .glass(glass, RoundedCornerShape(22.dp), tint.lift.copy(alpha = .58f)))
+        val stage = rememberBehind()
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer {
                     val t = open.value.coerceIn(0f, 1f)
-                    shape = Window(mix(mini, full, t), px(18.dp) * (1 - t)); clip = true
+                    shape = Window(mix(mini, full, t), px(if (glass != null) 22.dp else 18.dp) * (1 - t)); clip = true
                 }
                 .drawBehind {
-                    drawRect(Brush.verticalGradient(listOf(tint.lift, tint.base), endY = size.height * .85f))
-                    if (open.value < 1f) drawRect(tint.lift.copy(alpha = 1f - open.value))
+                    if (glass == null || open.value > 0f) drawRect(Brush.verticalGradient(listOf(tint.lift, tint.base), endY = size.height * .85f), alpha = if (glass == null) 1f else (open.value * 5).coerceIn(0f, 1f))
+                    if (open.value < 1f && glass == null) drawRect(tint.lift.copy(alpha = 1f - open.value))
                 }
                 .draggable(drag, Orientation.Vertical, onDragStopped = { v ->
                     val to = if (abs(v) > 900f) (if (v < 0) 1f else 0f) else if (open.value > .5f) 1f else 0f
@@ -148,7 +157,13 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, onLyricsOptions:
             val showFull by remember { derivedStateOf { open.value > .02f } }
             val showMini by remember { derivedStateOf { open.value < .5f } }
 
-            if (showFull) Box(Modifier.fillMaxSize().graphicsLayer { val t = ((open.value - .35f) / .65f).coerceIn(0f, 1f); alpha = t; translationY = (1 - t) * px(60.dp) }) {
+            // The cover, blown up and blurred, gives the glass controls something to look through to.
+            if (showFull && glass != null) Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((open.value - .1f) / .6f).coerceIn(0f, 1f) }.seenThrough(stage)) {
+                if (prefs.playerFromCover) Cover(track.art, Modifier.fillMaxSize().blur(48.dp), 120, androidx.compose.ui.graphics.RectangleShape)
+                Box(Modifier.fillMaxSize().background(if (prefs.playerFromCover) Brush.verticalGradient(listOf(tint.base.copy(alpha = .5f), tint.base.copy(alpha = .72f))) else Brush.verticalGradient(listOf(tint.lift, tint.base))))
+            }
+
+            if (showFull) CompositionLocalProvider(LocalGlass provides stage.takeIf { glass != null }) { Box(Modifier.fillMaxSize().graphicsLayer { val t = ((open.value - .35f) / .65f).coerceIn(0f, 1f); alpha = t; translationY = (1 - t) * px(60.dp) }) {
                 Row(Modifier.fillMaxWidth().padding(top = with(density) { top.toDp() }).height(56.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     TintButton(Icons.Rounded.KeyboardArrowDown, "Close player", tint) { scope.launch { settle(0f) } }
                     SleepNote(Modifier.weight(1f), tint)
@@ -187,7 +202,7 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, onLyricsOptions:
                         PaneTab("Up next", Icons.AutoMirrored.Rounded.QueueMusic, pane == Pane.Queue, tint, Modifier.weight(1f)) { pane = if (pane == Pane.Queue) Pane.Art else Pane.Queue }
                     }
                 }
-            }
+            } }
 
             // The cover, above everything. Swipe it sideways to change song.
             val slide = remember { Animatable(0f) }
@@ -319,7 +334,7 @@ private fun Transport(tint: Tint, modifier: Modifier) {
         val source = remember { MutableInteractionSource() }
         val corner by animateDpAsState(if (player.playing) 24.dp else 38.dp, spring(.5f, 400f), label = "corner")
         Box(
-            Modifier.press(source, .9f).size(76.dp).clip(RoundedCornerShape(corner)).background(tint.accent)
+            Modifier.press(source, .9f).size(76.dp).then(LocalGlass.current?.let { Modifier.glass(it, RoundedCornerShape(corner), tint.accent.copy(alpha = .78f)) } ?: Modifier.clip(RoundedCornerShape(corner)).background(tint.accent))
                 .clickable(source, ripple(color = tint.base)) { haptic.performHapticFeedback(HapticFeedbackType.Confirm); player.toggle() }
                 .semantics { contentDescription = if (player.playing) "Pause" else "Play" }, Alignment.Center
         ) {
@@ -340,7 +355,8 @@ private fun Transport(tint: Tint, modifier: Modifier) {
 private fun PaneTab(label: String, icon: ImageVector, on: Boolean, tint: Tint, modifier: Modifier, onClick: () -> Unit) {
     val fill by animateColorAsState(if (on) tint.ink else tint.faint, label = "tab"); val ink by animateColorAsState(if (on) tint.base else tint.ink, label = "tabInk")
     val source = remember { MutableInteractionSource() }
-    Row(modifier.press(source).height(44.dp).clip(CircleShape).background(fill).clickable(source, null, onClick = onClick).semantics { this.contentDescription = if (on) "Hide $label" else "Show $label" }, Arrangement.Center, Alignment.CenterVertically) {
+    val pane = LocalGlass.current
+    Row(modifier.press(source).height(44.dp).then(if (pane != null) Modifier.glass(pane, CircleShape, if (on) fill.copy(alpha = .88f) else fill.copy(alpha = fill.alpha * .7f)) else Modifier.clip(CircleShape).background(fill)).clickable(source, null, onClick = onClick).semantics { this.contentDescription = if (on) "Hide $label" else "Show $label" }, Arrangement.Center, Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(20.dp), tint = ink); Text(label, Modifier.padding(start = 8.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge, color = ink)
     }
 }

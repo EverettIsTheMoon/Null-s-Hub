@@ -88,6 +88,9 @@ abstract class LibraryDao {
 
     @Query("UPDATE tracks SET likedAt=:at WHERE id=:id") protected abstract suspend fun setLiked(id: String, at: Long?)
     @Transaction open suspend fun like(t: Track, liked: Boolean) { remember(t); setLiked(t.id, if (liked) System.currentTimeMillis() else null) }
+    @Query("UPDATE tracks SET likedAt=:at WHERE id=:id AND likedAt IS NULL") protected abstract suspend fun likeIfNew(id: String, at: Long): Int
+    /** Brings in likes made elsewhere, newest first. Returns how many weren't here yet. */
+    @Transaction open suspend fun importLikes(tracks: List<Track>, newest: Long): Int { tracks.forEach { remember(it) }; return tracks.withIndex().sumOf { (i, t) -> likeIfNew(t.id, newest - i) } }
     @Query("SELECT id FROM tracks WHERE likedAt IS NOT NULL") abstract fun likedIds(): Flow<List<String>>
     @Query("SELECT * FROM tracks WHERE likedAt IS NOT NULL ORDER BY likedAt DESC") abstract fun liked(): Flow<List<TrackRow>>
 

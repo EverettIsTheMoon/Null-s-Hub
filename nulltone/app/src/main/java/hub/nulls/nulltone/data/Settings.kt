@@ -13,6 +13,10 @@ import kotlinx.serialization.json.Json
 
 enum class ThemeMode(val label: String) { System("System"), Light("Light"), Dark("Dark") }
 
+/** A picked colour: [hue] in degrees, [vivid] from grey (0) to as strong as the screen can show (1). */
+@Serializable
+data class Accent(val hue: Float, val vivid: Float = .8f)
+
 @Serializable
 data class Prefs(
     val theme: ThemeMode = ThemeMode.System,
@@ -23,6 +27,12 @@ data class Prefs(
     val autoRadio: Boolean = true,
     val skipSilence: Boolean = false,
     val cacheMb: Int = 1024,
+    val glass: Boolean = false,
+    val pureBlack: Boolean = false,
+    /** Null keeps Nulltone's own colours. */
+    val accent: Accent? = null,
+    val playerFromCover: Boolean = true,
+    val syncLikes: Boolean = true,
     val sources: List<LyricsSource> = DEFAULT_SOURCES,
 )
 

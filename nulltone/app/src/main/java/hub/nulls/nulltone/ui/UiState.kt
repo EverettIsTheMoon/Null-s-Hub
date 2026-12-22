@@ -10,12 +10,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import hub.nulls.nulltone.App
+import hub.nulls.nulltone.data.AccountLibrary
 import hub.nulls.nulltone.data.AlbumEntry
 import hub.nulls.nulltone.data.ArtistEntry
 import hub.nulls.nulltone.data.DownloadState
 import hub.nulls.nulltone.data.Entry
 import hub.nulls.nulltone.data.LyricsRepo
 import hub.nulls.nulltone.data.PlaylistEntry
+import hub.nulls.nulltone.data.SignedOut
 import hub.nulls.nulltone.data.SongEntry
 import hub.nulls.nulltone.data.Track
 import kotlinx.coroutines.CancellationException
@@ -74,8 +76,23 @@ class UiState : ViewModel() {
     private var lyricsFor: String? = null
     private var lyricsJob: Job? = null
 
+    /** What the account keeps on YouTube Music; null when nobody is signed in. */
+    var library by mutableStateOf<Load<AccountLibrary>?>(null); private set
+    private var libraryJob: Job? = null
+    fun accountChanged() {
+        libraryJob?.cancel()
+        if (!app.session.active) { library = null; return }
+        if (library !is Load.Ready) library = Load.Busy
+        libraryJob = viewModelScope.launch {
+            launch { try { app.likes.import() } catch (_: java.io.IOException) {} } // The library below reports any trouble.
+            library = try { Load.Ready(app.catalog.library()) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (e is SignedOut) null else Load.Failed(explain(e)) }
+        }
+    }
+    fun signOut() { app.session.end(); library = null; accountChanged() }
+
     init {
-        player.connect()
+        player.connect(); accountChanged()
+        viewModelScope.launch { app.session.expired.collectLatest { if (it) { library = null; player.say("Your Google sign-in has ended. Sign in again from Settings.") } } }
         viewModelScope.launch { app.db.likedIds().collectLatest { likedIds = it.toSet() } }
         viewModelScope.launch {
             app.db.downloads().map { rows -> rows.filter { it.download == DownloadState.Done }.mapTo(HashSet()) { it.id } }.distinctUntilChanged().collectLatest { downloaded = it }
@@ -94,7 +111,7 @@ class UiState : ViewModel() {
         }
     }
 
-    fun toggleLike(t: Track) { viewModelScope.launch { app.db.like(t, t.id !in likedIds) } }
+    fun toggleLike(t: Track) { viewModelScope.launch { app.likes.set(t, t.id !in likedIds) } }
     fun download(tracks: List<Track>) {
         viewModelScope.launch { app.downloads.add(tracks) }
         val waits = app.settings.now.downloadOnWifiOnly && app.onMeteredNetwork()

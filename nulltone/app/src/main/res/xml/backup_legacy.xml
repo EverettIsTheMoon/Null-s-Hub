@@ -1,2 +1,2 @@
 <?xml version="1.0" encoding="utf-8"?>
-<full-backup-content><exclude domain="file" path="songs/" /><exclude domain="sharedpref" path="formats.xml" /></full-backup-content>
+<full-backup-content><exclude domain="file" path="songs/" /><exclude domain="sharedpref" path="formats.xml" /><exclude domain="sharedpref" path="account.xml" /><exclude domain="root" path="app_webview/" /></full-backup-content>

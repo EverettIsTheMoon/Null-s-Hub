@@ -5,10 +5,12 @@ package hub.nulls.nulltone.ui
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,6 +26,8 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
@@ -46,25 +50,107 @@ fun SettingsScreen(onBack: () -> Unit) {
     Column(Modifier.statusBarsPadding()) {
         TopBar("Settings", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalDock.current + 16.dp)) {
-            Group("Lyrics") { MenuItem(Icons.Rounded.Lyrics, "Lyrics sources", p.sources.filter { it.enabled }.joinToString(", ") { it.name }.ifEmpty { "None turned on" }) { ui.navigate("sources") } }
-            Group("Sound") {
-                Pick("Quality on Wi-Fi", p.wifiQuality, Quality.entries, { it.label }, { it.detail }) { v -> settings.edit { it.copy(wifiQuality = v) } }
-                Pick("Quality on mobile data", p.mobileQuality, Quality.entries, { it.label }, { it.detail }) { v -> settings.edit { it.copy(mobileQuality = v) } }
+            AccountRow()
+            Group("Audio quality") {
+                Pick("On Wi-Fi", p.wifiQuality, Quality.entries, { it.label }, { it.detail }, p.wifiQuality.detail) { v -> settings.edit { it.copy(wifiQuality = v) } }
+                Pick("On mobile data", p.mobileQuality, Quality.entries, { it.label }, { it.detail }, p.mobileQuality.detail) { v -> settings.edit { it.copy(mobileQuality = v) } }
+            }
+            Group("Downloads") {
+                Pick("Download quality", p.downloadQuality, Quality.entries, { it.label }, { it.detail }, p.downloadQuality.detail) { v -> settings.edit { it.copy(downloadQuality = v) } }
+                Toggle("Download on Wi-Fi only", null, p.downloadOnWifiOnly) { v -> settings.edit { it.copy(downloadOnWifiOnly = v) } }
+            }
+            Group("Look and lyrics") {
+                MenuItem(Icons.Rounded.Palette, "Themes", listOfNotNull(p.theme.label, if (p.glass) "Liquid glass" else null, if (p.pureBlack) "Pure black" else null, if (p.accent != null) "Your colour" else null).joinToString(", ")) { ui.navigate("themes") }
+                MenuItem(Icons.Rounded.Lyrics, "Lyrics sources", p.sources.filter { it.enabled }.joinToString(", ") { it.name }.ifEmpty { "None turned on" }) { ui.navigate("sources") }
+            }
+            Group("Playback") {
                 Toggle("Keep playing similar songs", "Adds a mix when the queue is about to end", p.autoRadio) { v -> settings.edit { it.copy(autoRadio = v) } }
                 Toggle("Skip silence", "Jumps over quiet gaps. Synced lyrics may drift a little.", p.skipSilence) { v -> settings.edit { it.copy(skipSilence = v) } }
             }
-            Group("Downloads and storage") {
-                Pick("Download quality", p.downloadQuality, Quality.entries, { it.label }, { it.detail }) { v -> settings.edit { it.copy(downloadQuality = v) } }
-                Toggle("Download on Wi-Fi only", null, p.downloadOnWifiOnly) { v -> settings.edit { it.copy(downloadOnWifiOnly = v) } }
+            Group("Storage") {
                 Pick("Streaming cache", p.cacheMb, listOf(256, 512, 1024, 2048, 4096), { if (it >= 1024) "${it / 1024} GB" else "$it MB" }, { null }, "Applies the next time the app starts") { v -> settings.edit { it.copy(cacheMb = v) } }
                 MenuItem(Icons.Rounded.CleaningServices, "Clear cache", cached?.let { "${size(it)} in use. Downloads aren't affected." } ?: "Measuring") { scope.launch { withContext(Dispatchers.IO) { ui.app.audio.clearCache() }; cached = 0; ui.player.say("Cache cleared") } }
             }
-            Group("Look") { Pick("Theme", p.theme, ThemeMode.entries, { it.label }, { null }) { v -> settings.edit { it.copy(theme = v) } } }
             Text("Nulltone ${hub.nulls.nulltone.BuildConfig.VERSION_NAME}. Not affiliated with YouTube or Google. Uses NewPipe Extractor (GPL-3.0). Lyrics by LRCLIB contributors.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
         }
     }
 }
+
+@Composable
+private fun AccountRow() {
+    val ui = LocalUi.current; val session = ui.app.session; val p by ui.app.settings.flow.collectAsStateWithLifecycle()
+    val account by session.account.collectAsStateWithLifecycle(); val expired by session.expired.collectAsStateWithLifecycle(); var leaving by remember { mutableStateOf(false) }
+    val a = account
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (a?.photo != null) Cover(a.photo, Modifier.size(44.dp), 160, CircleShape) else Icon(Icons.Rounded.AccountCircle, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text(a?.name ?: "Google account", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(when { a == null -> "Brings in your playlists, likes and recommendations"; expired -> "The sign-in has ended"; else -> a.handle.ifBlank { "Signed in" } }, style = MaterialTheme.typography.bodySmall, color = if (expired) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (a == null || expired) Button({ ui.navigate("signin") }) { Text("Sign in") }
+            if (a != null) TextButton({ leaving = true }) { Text("Sign out") }
+        }
+        if (a != null) Toggle("Sync likes", "Likes here also show on YouTube Music, and the other way round", p.syncLikes) { v -> ui.app.settings.edit { it.copy(syncLikes = v) }; if (v) ui.accountChanged() }
+    }
+    if (leaving) AlertDialog({ leaving = false }, { TextButton({ leaving = false; ui.signOut() }) { Text("Sign out") } }, dismissButton = { TextButton({ leaving = false }) { Text("Stay signed in") } },
+        title = { Text("Sign out of Google?") }, text = { Text("Downloads, playlists made here and songs you've liked stay on this phone.") })
+}
+
+// --- Themes --------------------------------------------------------------------------------
+
+private val colours = listOf("Red" to Accent(25f), "Orange" to Accent(55f), "Gold" to Accent(90f), "Green" to Accent(145f), "Teal" to Accent(190f), "Blue" to Accent(255f), "Violet" to Accent(295f), "Pink" to Accent(350f), "Grey" to Accent(250f, .08f))
+
+@Composable
+fun ThemesScreen(onBack: () -> Unit) {
+    val ui = LocalUi.current; val settings = ui.app.settings; val p by settings.flow.collectAsStateWithLifecycle(); val dark = isDark(p.theme)
+    Column(Modifier.statusBarsPadding()) {
+        TopBar("Themes", onBack)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalDock.current + 16.dp)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp)) {
+                ThemeMode.entries.forEachIndexed { i, m -> SegmentedButton(p.theme == m, { settings.edit { it.copy(theme = m) } }, SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size)) { Text(m.label) } }
+            }
+            Toggle("Liquid glass", listOfNotNull("See-through bars that bend what's behind them", glassNote).joinToString(". "), p.glass) { v -> settings.edit { it.copy(glass = v) } }
+            Toggle("Pure black", if (p.pureBlack && !dark) "Shows when the app is dark. It's light right now." else "Turns dark backgrounds fully black, which saves power on OLED screens", p.pureBlack) { v -> settings.edit { it.copy(pureBlack = v) } }
+            Toggle("Match the player to the cover", "Turn off to use your colour there too", p.playerFromCover) { v -> settings.edit { it.copy(playerFromCover = v) } }
+            Group("Colour") {
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).semantics { selectableGroup() }) {
+                    Swatch("Nulltone", listOf(Color(0xFFE0703F), Color(0xFF2E6554)), p.accent == null) { settings.edit { it.copy(accent = null) } }
+                    colours.forEach { (name, a) -> Swatch(name, listOf(a.swatch(), a.swatch()), p.accent == a) { settings.edit { it.copy(accent = a) } } }
+                }
+                val now = p.accent ?: Accent(45f)
+                Rail("Hue", now.hue / 360f, List(13) { Accent(it * 30f, .9f).swatch() }, "${now.hue.toInt()}°") { v -> settings.edit { it.copy(accent = now.copy(hue = v * 360f)) } }
+                Rail("Strength", now.vivid, List(5) { now.copy(vivid = it / 4f).swatch() }, "${(now.vivid * 100).toInt()}%") { v -> settings.edit { it.copy(accent = now.copy(vivid = v)) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Swatch(name: String, halves: List<Color>, on: Boolean, pick: () -> Unit) = Box(Modifier.size(56.dp).clip(CircleShape).selectable(on, role = Role.RadioButton, onClick = pick).semantics { contentDescription = name }, Alignment.Center) {
+    val ring by animateDpAsState(if (on) 3.dp else 0.dp, label = "ring"); val ink = MaterialTheme.colorScheme.onBackground
+    Box(Modifier.size(50.dp).border(ring, if (on) ink else Color.Transparent, CircleShape))
+    Canvas(Modifier.size(38.dp).clip(CircleShape)) { drawRect(halves[0]); drawRect(halves[1], androidx.compose.ui.geometry.Offset(size.width / 2, 0f)) }
+}
+
+/** A slider whose track shows what each position gives. */
+@Composable
+private fun Rail(label: String, value: Float, stops: List<Color>, reading: String, set: (Float) -> Unit) = Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+    Row { Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); Text(reading, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    val ink = MaterialTheme.colorScheme.onBackground; val set by rememberUpdatedState(set); var width by remember { mutableIntStateOf(1) }; var x by remember { mutableFloatStateOf(0f) }
+    val inset = with(LocalDensity.current) { 14.dp.toPx() }
+    fun at(px: Float) { x = px; set(((px - inset) / (width - inset * 2)).coerceIn(0f, 1f)) }
+    Canvas(Modifier.fillMaxWidth().height(48.dp).onSizeChanged { width = it.width }
+        .semantics(true) { contentDescription = label; stateDescription = reading; progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f); setProgress { set(it.coerceIn(0f, 1f)); true } }
+        .pointerInput(Unit) { detectTapGestures { at(it.x) } }
+        .draggable(rememberDraggableState { at(x + it) }, Orientation.Horizontal, onDragStarted = { at(it.x) })) {
+        val h = 16.dp.toPx(); val c = androidx.compose.ui.geometry.Offset(inset + value * (size.width - inset * 2), size.height / 2)
+        drawRoundRect(Brush.horizontalGradient(stops, inset, size.width - inset), androidx.compose.ui.geometry.Offset(0f, (size.height - h) / 2), androidx.compose.ui.geometry.Size(size.width, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
+        drawCircle(ink, inset, c); drawCircle(sample(stops, value), inset - 3.dp.toPx(), c)
+    }
+}
+private fun sample(stops: List<Color>, at: Float): Color { val x = at.coerceIn(0f, 1f) * (stops.size - 1); val i = x.toInt().coerceAtMost(stops.size - 2); return lerp(stops[i], stops[i + 1], x - i) }
 
 @Composable
 private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) = Column {

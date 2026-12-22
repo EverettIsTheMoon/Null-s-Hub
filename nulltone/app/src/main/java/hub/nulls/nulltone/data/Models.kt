@@ -72,6 +72,11 @@ data class ArtistPage(
     val shelves: List<Shelf>,
 )
 
+/** What the signed-in listener keeps on YouTube Music. */
+data class AccountLibrary(val playlists: List<Entry>, val albums: List<Entry>, val artists: List<Entry>)
+
+class SignedOut : java.io.IOException("Your Google sign-in has ended. Sign in again from Settings.")
+
 data class SearchPage(val entries: List<Entry>, val continuation: String?)
 
 enum class SearchFilter(val label: String, val params: String?) {

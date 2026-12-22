@@ -133,7 +133,7 @@ class PlaybackService : MediaSessionService() {
 
         override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
             if (command.customAction == LIKE.customAction) player.currentMediaItem?.toTrack()?.let { t ->
-                scope.launch { app.db.like(t, t.id !in liked) }
+                scope.launch { app.likes.set(t, t.id !in liked) }
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }

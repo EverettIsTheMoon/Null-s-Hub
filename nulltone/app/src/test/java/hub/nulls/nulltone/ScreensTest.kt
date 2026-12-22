@@ -40,6 +40,7 @@ class ScreensTest {
     @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
 
     @Before fun start() {
+        System.setProperty("robolectric.pixelCopyRenderMode", "hardware"); app.settings.edit { Prefs() }
         ui.mainClock.autoAdvance = false
         runBlocking { app.db.putLyrics(LyricsRow(songs[0].id, LyricsParser.toLrc(lines), "LRCLIB", System.currentTimeMillis(), pinned = true)) }
         pass(500)
@@ -55,6 +56,8 @@ class ScreensTest {
         repeat(25) { Thread.sleep(60); pass(100) }
         val f = File("build/shots").apply { mkdirs() }.resolve("$name.png")
         val v = ui.activity.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        // Glass is made of GPU effects, which a plain canvas leaves out.
+        if (name.startsWith("glass") || name == "themes-dark") { f.outputStream().use { ui.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 90, it) }; return }
         ui.runOnUiThread {
             val c = android.graphics.Canvas(b); v.draw(c)
             org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView?.let { d -> c.drawColor(0x66000000); c.translate((v.width - d.width) / 2f, (v.height - d.height) / 2f); d.draw(c) }
@@ -126,6 +129,33 @@ class ScreensTest {
         ui.onNode(hasSetTextAction()).performTextInput("https://example.com/find?song={title}&by={artist}"); pass(200); tap("Check and add"); until("added") { shown("example.com") }
         assertEquals("example.com", app.settings.now.sources[0].name); shot("sources")
         tap("Remove example.com"); assertFalse(app.settings.now.sources.any { it.name == "example.com" })
+    }
+
+    @Test fun themesChangeTheWholeApp() {
+        play(); tap("Settings"); tap("Themes"); shot("themes")
+        tap("Dark"); assertEquals(ThemeMode.Dark, app.settings.now.theme)
+        tap("Pure black"); assertTrue(app.settings.now.pureBlack); tap("Violet"); assertEquals(295f, app.settings.now.accent!!.hue)
+        tap("Liquid glass"); assertTrue(app.settings.now.glass); shot("themes-dark")
+        ui.onNodeWithContentDescription("Hue").performTouchInput { click(center) }; pass(300); assertEquals(180f, app.settings.now.accent!!.hue, 3f)
+        tap("Nulltone"); assertNull(app.settings.now.accent)
+        tap("Home"); if (live) until("home") { shown("See all") }; pass(500); shot("glass-home")
+        ui.onAllNodesWithText("Balboa")[0].performClick(); pass(1500); shot("glass-player"); tap("Show Lyrics"); pass(1200); shot("glass-lyrics")
+        ui.activityRule.scenario.recreate(); pass(800); assertTrue("choices are kept", app.settings.now.glass && app.settings.now.pureBlack)
+    }
+
+    @Test fun lightGlass() { app.settings.edit { it.copy(glass = true) }; play(); if (live) until("home") { shown("See all") }; ui.onAllNodes(hasScrollAction())[0].performTouchInput { swipeUp() }; pass(800); shot("glass-light") }
+
+    @Test fun qualityIsEasyToFind() {
+        tap("Settings"); assertTrue(shown("Audio quality")); assertTrue(shown("Download quality"))
+        tap("On Wi-Fi"); tap("Data saver"); assertEquals(Quality.Saver, app.settings.now.wifiQuality)
+        tap("Download quality"); tap("Balanced"); assertEquals(Quality.Balanced, app.settings.now.downloadQuality)
+    }
+
+    @Test fun accountIsShownAndLeavesCleanly() {
+        // No cookies behind it, so nothing is ever sent to Google as this made-up person.
+        ui.runOnUiThread { app.session.begin(Account("Ada Example", "@ada")) }; tap("Settings"); until("account") { shown("Ada Example") }
+        tap("Sign out"); assertTrue(shown("Sign out of Google?")); ui.onAllNodesWithText("Sign out").let { it[it.fetchSemanticsNodes().size - 1] }.performClick(); pass(600)
+        assertNull(app.session.account.value); assertTrue(shown("Google account")); assertTrue(shown("Sign in")); shot("settings-account")
     }
 
     @Test @Config(qualifiers = "+night") fun darkHome() { if (live) { until("home") { shown("See all") }; repeat(20) { Thread.sleep(150); pass(100) }; shot("home-dark") } }

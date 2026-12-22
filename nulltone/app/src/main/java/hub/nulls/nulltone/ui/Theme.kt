@@ -32,6 +32,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import hub.nulls.nulltone.R
+import hub.nulls.nulltone.data.Prefs
 import hub.nulls.nulltone.data.ThemeMode
 import hub.nulls.nulltone.data.artAt
 import kotlinx.coroutines.Dispatchers
@@ -92,8 +93,11 @@ private val Type = Typography(
 fun isDark(mode: ThemeMode) = when (mode) { ThemeMode.System -> isSystemInDarkTheme(); ThemeMode.Light -> false; ThemeMode.Dark -> true }
 
 @Composable
-fun NulltoneTheme(dark: Boolean, content: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = if (dark) Dark else Light, typography = Type,
+fun NulltoneTheme(dark: Boolean, prefs: Prefs = Prefs(), content: @Composable () -> Unit) = MaterialTheme(
+    colorScheme = remember(dark, prefs.accent, prefs.pureBlack) {
+        val own = if (dark) Dark else Light
+        (prefs.accent?.let { schemeOf(it, dark, own) } ?: own).let { if (dark && prefs.pureBlack) it.onBlack() else it }
+    }, typography = Type,
     shapes = Shapes(small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(28.dp)),
     content = content,
 )
@@ -122,6 +126,15 @@ fun rememberTint(art: String?): Tint {
         }?.also { tints[art] = it } ?: tint
     }
     return tint
+}
+
+/** The player's own colours: from the cover or the picked colour, and on black when that's wanted. */
+@Composable
+fun rememberPlayerTint(art: String?, prefs: Prefs, dark: Boolean): Tint {
+    val cover = rememberTint(art)
+    return remember(cover, prefs.playerFromCover, prefs.accent, prefs.pureBlack, dark) {
+        (if (prefs.playerFromCover) cover else prefs.accent?.tint() ?: Tint.Default).let { if (dark && prefs.pureBlack) it.copy(base = Color.Black, lift = androidx.compose.ui.graphics.lerp(it.lift, Color.Black, .55f)) else it }
+    }
 }
 
 internal fun tintOf(p: Palette): Tint {

@@ -1,6 +1,8 @@
 package hub.nulls.nulltone.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -18,13 +20,28 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Reads YouTube Music's public catalogue: search, home, albums, artists, playlists and radio. */
-class Catalog(private val http: OkHttpClient) {
+/** Reads YouTube Music's catalogue: search, home, albums, artists, playlists and radio, plus the signed-in listener's own library. */
+class Catalog(private val http: OkHttpClient, private val session: Session? = null, private val base: String = MUSIC) {
+    /** A signed request must never be carried along to some other address. */
+    private val direct by lazy { http.newBuilder().followRedirects(false).build() }
     private val json = Json { ignoreUnknownKeys = true }
     private val mime = "application/json".toMediaType()
-    @Volatile private var visitor: String? = null
+    /** YouTube's id for this visit, and the account it belongs to, so the two are never mixed. */
+    @Volatile private var visitor: Pair<Account?, String>? = null
 
-    private suspend fun call(path: String, body: JsonObjectBuilder.() -> Unit): JsonElement = withContext(Dispatchers.IO) {
+    private suspend fun call(path: String, body: JsonObjectBuilder.() -> Unit): JsonElement {
+        val me = session?.account?.value?.takeIf { session.active }
+        if (me != null) try { return send(path, me, body) } catch (_: SignedOut) { session.expire() }
+        return send(path, null, body)
+    }
+
+    /** Like [call], for things that make no sense without an account. */
+    private suspend fun mine(a: Account? = null, path: String, body: JsonObjectBuilder.() -> Unit): JsonElement {
+        val me = a ?: session?.account?.value?.takeIf { session.active } ?: throw SignedOut()
+        return try { send(path, me, body) } catch (e: SignedOut) { if (a == null) session?.expire(); throw e }
+    }
+
+    private suspend fun send(path: String, me: Account?, body: JsonObjectBuilder.() -> Unit): JsonElement = withContext(Dispatchers.IO) {
         // The web client is versioned by date; a slightly older one is always accepted.
         val version = LocalDate.now(ZoneOffset.UTC).minusDays(3).format(DateTimeFormatter.BASIC_ISO_DATE)
         val payload = buildJsonObject {
@@ -34,24 +51,60 @@ class Catalog(private val http: OkHttpClient) {
                     put("clientVersion", "1.$version.01.00")
                     put("hl", "en")
                     put("gl", Locale.getDefault().country.takeIf { it.length == 2 } ?: "US")
-                    visitor?.let { put("visitorData", it) }
+                    visitor?.takeIf { it.first == me }?.let { put("visitorData", it.second) }
                 }
+                me?.channel?.let { putJsonObject("user") { put("onBehalfOfUser", it) } }
             }
             body()
         }
-        val request = Request.Builder().url("https://music.youtube.com/youtubei/v1/$path?prettyPrint=false")
-            .header("Origin", "https://music.youtube.com")
-            .post(payload.toString().toRequestBody(mime)).build()
-        http.newCall(request).execute().use { r ->
+        val request = Request.Builder().url("$base/youtubei/v1/$path?prettyPrint=false")
+            .header("Origin", MUSIC)
+            .post(payload.toString().toRequestBody(mime))
+        if (me != null && session?.sign(request, me) != true) throw SignedOut()
+        (if (me != null) direct else http).newCall(request.build()).execute().use { r ->
+            if (me != null) { if (r.code == 401) throw SignedOut(); session?.keep(r) }
             if (!r.isSuccessful) throw IOException("YouTube Music returned ${r.code}")
             json.parseToJsonElement(r.body.string()).also { e ->
-                e.at("responseContext", "visitorData").str?.let { visitor = it }
+                // An ended sign-in is often answered as if nobody had signed in at all.
+                if (me != null && e.at("responseContext", "serviceTrackingParams").findAll("params").any { p -> p.list.any { it["key"].str == "logged_in" && it["value"].str == "0" } }) throw SignedOut()
+                e.at("responseContext", "visitorData").str?.let { visitor = me to it }
             }
         }
     }
 
     private suspend fun browse(id: String, params: String? = null) =
         call("browse") { put("browseId", id); params?.let { put("params", it) } }
+
+    // --- The signed-in account ---------------------------------------------------------------
+
+    /** Asks YouTube Music who [guess] is, which also proves that the sign-in works. */
+    suspend fun identify(guess: Account): Account {
+        val head = mine(guess, "account/account_menu") {}.find("activeAccountHeaderRenderer") ?: throw SignedOut()
+        return guess.copy(name = head["accountName"].text.ifBlank { "Your account" }, handle = head["channelHandle"].text, photo = head["accountPhoto"].thumb)
+    }
+
+    suspend fun library(): AccountLibrary = coroutineScope {
+        val lists = async { shelf("FEmusic_liked_playlists") }; val albums = async { shelf("FEmusic_liked_albums") }; val artists = async { shelf("FEmusic_library_corpus_artists") }
+        // Liked songs have their own place in the library, and saved podcast episodes aren't music.
+        AccountLibrary(lists.await().filter { it !is PlaylistEntry || it.id !in setOf("LM", "SE") }, albums.await(), artists.await())
+    }
+
+    private suspend fun shelf(id: String): List<Entry> {
+        fun read(e: JsonElement) = (e.findAll("musicTwoRowItemRenderer").mapNotNull(::twoRow) + e.findAll("musicResponsiveListItemRenderer").mapNotNull { row(it) }).toList()
+        var root = mine(path = "browse") { put("browseId", id) }
+        val out = read(root).toMutableList(); var next = token(root)
+        while (next != null && out.size < 1000) {
+            val at = next
+            root = mine(path = "browse") { put("continuation", at) }
+            val more = read(root); if (more.isEmpty()) break
+            out += more; next = token(root).takeIf { it != at }
+        }
+        return out.distinctBy { it.key }
+    }
+
+    suspend fun rate(trackId: String, liked: Boolean) {
+        mine(path = if (liked) "like/like" else "like/removelike") { putJsonObject("target") { put("videoId", trackId) } }
+    }
 
     // --- Pages -----------------------------------------------------------------------------
 

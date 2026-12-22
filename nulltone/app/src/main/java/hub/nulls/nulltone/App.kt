@@ -14,7 +14,9 @@ import coil3.request.crossfade
 import hub.nulls.nulltone.data.Catalog
 import hub.nulls.nulltone.data.Db
 import hub.nulls.nulltone.data.Downloads
+import hub.nulls.nulltone.data.Likes
 import hub.nulls.nulltone.data.LyricsRepo
+import hub.nulls.nulltone.data.Session
 import hub.nulls.nulltone.data.Settings
 import hub.nulls.nulltone.data.Streams
 import hub.nulls.nulltone.lyrics.LyricsClient
@@ -35,7 +37,9 @@ class App : Application(), SingletonImageLoader.Factory {
     }
     val settings by lazy { Settings(this) }
     val db by lazy { Db.open(this).library() }
-    val catalog by lazy { Catalog(http) }
+    val session by lazy { Session(this) }
+    val catalog by lazy { Catalog(http, session) }
+    val likes by lazy { Likes(this) }
     val streams by lazy { Streams(http) }
     val lyrics by lazy { LyricsRepo(db, LyricsClient(http, catalog::plainLyrics), settings) }
     val downloads by lazy { Downloads(this) }
