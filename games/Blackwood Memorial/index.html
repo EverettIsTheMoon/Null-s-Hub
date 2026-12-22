@@ -295,15 +295,15 @@ body.monster #meters{display:none}
 #btm .bh{font:400 18px "Special Elite",serif;letter-spacing:.18em;color:#ff3b2e;text-shadow:0 0 14px rgba(255,30,10,.8)}
 #btm .ab{display:flex;align-items:center;gap:8px;width:230px;font:600 12px "IBM Plex Sans Condensed",sans-serif;letter-spacing:.14em}
 #btm .ab b{min-width:26px;text-align:center;border:1px solid #a33;border-radius:3px;color:#fff}
-#btm .ab span{width:46px}
+#btm .ab span{width:64px}
 #btm .ab i{flex:1;height:7px;background:rgba(255,255,255,.1);border-radius:4px;overflow:hidden}
 #btm .ab em{display:block;height:100%;width:100%;background:#ff3b2e;box-shadow:0 0 8px #ff3b2e}
 #btm .ab.cd em{background:#6a2a24;box-shadow:none}
-#btm .ab.live em{background:#ffd35a;box-shadow:0 0 10px #ffd35a}
+#btm .ab.live em{background:#3fa9ff;box-shadow:0 0 10px #3fa9ff}
 #btmLeft{font-size:13px;color:#e8c8c2}
 body.monster #fx{background:radial-gradient(ellipse at center,transparent 40%,rgba(90,0,0,.7) 100%);mix-blend-mode:normal}
 body.monster #cross{background:#ff3b2e;width:6px;height:6px;margin:-3px}
-#seekfx{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 120px 30px rgba(255,200,60,.35);transition:opacity .3s}
+#seekfx{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 120px 30px rgba(40,130,255,.35);transition:opacity .3s}
 #seekfx.on{opacity:1}
 body.mobile #btm{bottom:calc(env(safe-area-inset-bottom) + 8px)}
 body.mobile #btm .ab{width:170px}
@@ -5588,7 +5588,7 @@ function updateScareDread(S, dt) {
 
 // ------------------------------------------------------------------ Be The Monster
 // one player (or, alone, you) is the monster. Touch a survivor and they die. R roars, G seeks (5 s, 15 s cooldown).
-const BTM = { on: false, me: false, solo: false, monId: null, bot: null, roarCd: 0, seekCd: 0, seekT: 0, marks: new Map(), saved: null, over: false,
+const BTM = { on: false, me: false, solo: false, monId: null, bot: null, roarCd: 0, seekCd: 0, seekT: 0, saved: null, over: false,
   dead: new Set(), esc: new Set(), pending: null, propRoom: '', t0: 0,
   mode: (new URLSearchParams(location.search).get('mode') || store.get('bw_mode')) === 'btm' ? 'btm' : 'survive' };
 const BTM_SOLO = new Set([1, 2, 4, 7]);
@@ -5645,7 +5645,6 @@ function btmEnd() {
   document.body.classList.remove('monster');
   $('tCall').textContent = 'CALL'; $('tTab').textContent = 'TAB';
   $('seekfx').classList.remove('on');
-  for (const s of BTM.marks.values()) scene.remove(s); BTM.marks.clear();
   if (BTM.bot) { dropRemote(-1); BTM.bot = null; }
   if (monster) monster.visible = true;
   $('win').querySelector('h1').innerHTML = 'YOU <span>ESCAPED</span>';
@@ -5671,25 +5670,53 @@ function btmSeek() {
 }
 // who the monster player is hunting: the other players, or the bot
 function btmPrey() { return [...remotes.values()].filter(r => r.id !== BTM.monId && r.seen && r.alive && !r.won); }
-let _markTex = null;
-function seekMark() {
-  if (!_markTex) {
-    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
-    const gr = g.createRadialGradient(32, 32, 4, 32, 32, 30); gr.addColorStop(0, 'rgba(255,230,120,1)'); gr.addColorStop(0.35, 'rgba(255,70,30,.9)'); gr.addColorStop(1, 'rgba(255,0,0,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); _markTex = new THREE.CanvasTexture(c);
+// Seeking: every survivor's whole body, outlined in bright blue, on top of walls, floors and fog.
+// Their bodies are drawn alone into a mask, then the mask's edge is painted over the finished picture, so the line is as thick far away as up close.
+const SEEKV = { rt: null, scene: null, cam: null, mat: null, white: null };
+function seekSetup() {
+  SEEKV.rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
+  SEEKV.white = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, fog: false, toneMapped: false, depthTest: false, depthWrite: false });
+  SEEKV.mat = new THREE.ShaderMaterial({
+    uniforms: { m: { value: SEEKV.rt.texture }, px: { value: new THREE.Vector2() }, w: { value: 3 }, a: { value: 1 } },
+    vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D m; uniform vec2 px; uniform float w, a; varying vec2 u;
+      float ring(float r) { float v = 0.0; for (int i = 0; i < 16; i++) { float t = float(i) * 0.3927; v += step(0.5, texture2D(m, u + vec2(cos(t), sin(t)) * r * px).r); } return v / 16.0; }
+      void main() {
+        float body = step(0.5, texture2D(m, u).r), r1 = ring(w * 0.5), r2 = ring(w), g1 = ring(w * 2.0), g2 = ring(w * 3.4), g3 = ring(w * 5.0);
+        float line = (1.0 - body) * step(0.01, max(r1, r2)), glow = (1.0 - body) * (1.0 - line) * min(1.0, g1 * 1.0 + g2 * 0.7 + g3 * 0.5);
+        float al = max(max(line, glow * 0.75), body * 0.5);
+        if (al < 0.01) discard;
+        gl_FragColor = vec4(mix(vec3(0.03, 0.36, 1.0), vec3(0.3, 0.78, 1.0), line), al * a);
+      }`,
+    transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  SEEKV.scene = new THREE.Scene(); SEEKV.cam = new THREE.Camera();
+  const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), SEEKV.mat); q.frustumCulled = false; SEEKV.scene.add(q);
+}
+const _sz = new THREE.Vector2(), _cc = new THREE.Color();
+function seekDraw() {
+  if (!BTM.on || !BTM.me || BTM.seekT <= 0 || KA.on) return;
+  const prey = btmPrey(); if (!prey.length) return;
+  if (!SEEKV.rt) seekSetup();
+  renderer.getDrawingBufferSize(_sz); if (SEEKV.rt.width !== _sz.x || SEEKV.rt.height !== _sz.y) SEEKV.rt.setSize(_sz.x, _sz.y);
+  const auto = renderer.autoClear, ca = renderer.getClearAlpha(), far = camera.far; renderer.getClearColor(_cc);
+  renderer.autoClear = false; renderer.setClearColor(0x000000, 0); camera.far = 2000; camera.updateProjectionMatrix();   // however far they are
+  renderer.setRenderTarget(SEEKV.rt); renderer.clear();
+  for (const r of prey) {
+    const g = r.av.g, undo = [], vis = g.visible; g.visible = true;
+    g.traverse(o => { if (o === r.av.label || o === r.av.beam) { undo.push([o, 'visible', o.visible]); o.visible = false; } else if (o.isMesh) { undo.push([o, 'material', o.material]); o.material = SEEKV.white; } });
+    renderer.render(g, camera);
+    for (const [o, k, v] of undo) o[k] = v; g.visible = vis;
   }
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: _markTex, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending }));
-  s.renderOrder = 999; s.scale.set(1.3, 2.4, 1); scene.add(s); return s;
+  renderer.setRenderTarget(null); renderer.setClearColor(_cc, ca); camera.far = far; camera.updateProjectionMatrix();
+  const U = SEEKV.mat.uniforms; U.px.value.set(1 / _sz.x, 1 / _sz.y); U.w.value = Math.max(2, _sz.y / 130);
+  U.a.value = Math.min(1, BTM.seekT * 3) * (0.88 + 0.12 * Math.sin(performance.now() / 160));
+  renderer.render(SEEKV.scene, SEEKV.cam); renderer.autoClear = auto;
 }
 function btmHud(dt) {
   BTM.roarCd = Math.max(0, BTM.roarCd - dt); BTM.seekCd = Math.max(0, BTM.seekCd - dt);
   const was = BTM.seekT > 0; BTM.seekT = Math.max(0, BTM.seekT - dt);
-  if (was && BTM.seekT <= 0) { $('seekfx').classList.remove('on'); for (const s of BTM.marks.values()) scene.remove(s); BTM.marks.clear(); }
-  if (BTM.seekT > 0) {
-    const prey = btmPrey(), ids = new Set(prey.map(r => r.id));
-    for (const [id, s] of BTM.marks) if (!ids.has(id)) { scene.remove(s); BTM.marks.delete(id); }
-    for (const r of prey) { let s = BTM.marks.get(r.id); if (!s) BTM.marks.set(r.id, s = seekMark()); s.position.set(r.pos.x, r.pos.y + 1.1, r.pos.z); s.material.opacity = 0.6 + 0.4 * Math.abs(Math.sin(performance.now() / 160)); }
-  }
+  if (was && BTM.seekT <= 0) { $('seekfx').classList.remove('on'); }
   const ro = $('abRoar'), se = $('abSeek');
   ro.classList.toggle('cd', BTM.roarCd > 0); ro.querySelector('em').style.width = ((1 - BTM.roarCd / ROAR_CD) * 100).toFixed(1) + '%';
   se.classList.toggle('live', BTM.seekT > 0); se.classList.toggle('cd', BTM.seekT <= 0 && BTM.seekCd > 0);
@@ -6443,6 +6470,7 @@ function tick() {
   updateListener();
   updateFloors();
   renderer.render(scene, camera);
+  seekDraw();
 }
 
 // keep run state across a page republish
