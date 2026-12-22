@@ -346,7 +346,7 @@ fun TrackMenu(target: MenuTarget, onDismiss: () -> Unit) {
                         listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f).forEach { v -> FilterChip(ui.player.speed == v, { ui.player.changeSpeed(v) }, { Text("${v.toString().removeSuffix(".0")}×") }) }
                     }
                 }
-                MenuItem(Icons.Rounded.GraphicEq, "Equaliser") { act { equaliser(context, ui) } }
+                MenuItem(Icons.Rounded.GraphicEq, "Equalizer") { act { equaliser(context, ui) } }
             }
             MenuItem(Icons.Rounded.Share, "Share") { act { ui.share(context, t.title, t.shareUrl) } }
         }
@@ -356,7 +356,7 @@ fun TrackMenu(target: MenuTarget, onDismiss: () -> Unit) {
 private fun equaliser(c: android.content.Context, ui: UiState) = try {
     c.startActivity(android.content.Intent(android.media.audiofx.AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).putExtra(android.media.audiofx.AudioEffect.EXTRA_PACKAGE_NAME, c.packageName).putExtra(android.media.audiofx.AudioEffect.EXTRA_CONTENT_TYPE, android.media.audiofx.AudioEffect.CONTENT_TYPE_MUSIC)
         .putExtra(android.media.audiofx.AudioEffect.EXTRA_AUDIO_SESSION, hub.nulls.nulltone.player.AudioSession.id).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-} catch (e: android.content.ActivityNotFoundException) { ui.player.say("This phone doesn't have a system equaliser") }
+} catch (e: android.content.ActivityNotFoundException) { ui.player.say("This phone doesn't have a system equalizer") }
 
 @Composable
 fun PlaylistPicker(tracks: List<Track>, onDismiss: () -> Unit) {

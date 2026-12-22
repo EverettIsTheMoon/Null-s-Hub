@@ -7,6 +7,8 @@ An Android music player that streams from YouTube Music, with lyrics at the cent
 - **Lyrics from any server**: add any LRCLIB-compatible domain, or any address using `{title}`, `{artist}`, `{album}`, `{duration}` or `{videoId}`. It reads LRC, word-timed LRC, TTML, JSON and plain text. Sources are tried in the order you choose.
 - **A seek bar made of the lyrics**: thick where there's singing, thin where there isn't. Drag it to see the words you'd land on.
 - **Sync your own lyrics**: tap along with the song, fix any line, then keep it or publish it to LRCLIB.
+- **Google sign-in, if you want it**: your YouTube Music playlists, albums, artists, likes and recommendations. You sign in on Google's own page, and the session stays in the phone's WebView, out of backups. Songs themselves are still fetched without the account.
+- **Themes**: light, dark, pure black, any color, and liquid glass (blur needs Android 12, bent edges Android 13).
 - Likes, playlists, history, queue reordering, sleep timer, speed, notification and headset controls.
 
 ## Build
@@ -32,6 +34,8 @@ NULLTONE_LIVE=1 ./gradlew :app:testDebugUnitTest   # also uses YouTube Music and
 |---|---|
 | Catalogue (YouTube Music's web API) | `data/Catalog.kt` |
 | Audio links (NewPipe Extractor) | `data/Streams.kt` |
+| Google account | `data/Session.kt`, `data/Likes.kt`, `ui/SignIn.kt` |
+| Themes and glass | `ui/Palette.kt`, `ui/Glass.kt` |
 | Playback, cache, queue | `player/` |
 | Downloads | `data/Downloads.kt` |
 | Lyrics parsing, sources, publishing | `lyrics/` |

@@ -137,7 +137,7 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, prefs: hub.nulls
         // As glass, the bar is its own pane; the full player fades in over it as it opens.
         val resting by remember { derivedStateOf { open.value < .3f } }
         if (glass != null && resting) Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(mini.left.roundToInt(), mini.top.roundToInt()) }.size(with(density) { mini.width.toDp() }, MiniHeight)
-            .glass(glass, RoundedCornerShape(22.dp), tint.lift.copy(alpha = .58f)))
+            .glass(glass, RoundedCornerShape(22.dp), tint.lift.copy(alpha = if (darkTheme) .7f else .86f)))
         val stage = rememberBehind()
         Box(
             Modifier.fillMaxSize()
@@ -159,8 +159,8 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, prefs: hub.nulls
 
             // The cover, blown up and blurred, gives the glass controls something to look through to.
             if (showFull && glass != null) Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((open.value - .1f) / .6f).coerceIn(0f, 1f) }.seenThrough(stage)) {
-                if (prefs.playerFromCover) Cover(track.art, Modifier.fillMaxSize().blur(48.dp), 120, androidx.compose.ui.graphics.RectangleShape)
-                Box(Modifier.fillMaxSize().background(if (prefs.playerFromCover) Brush.verticalGradient(listOf(tint.base.copy(alpha = .5f), tint.base.copy(alpha = .72f))) else Brush.verticalGradient(listOf(tint.lift, tint.base))))
+                if (prefs.playerFromCover && canBlur) Cover(track.art, Modifier.fillMaxSize().blur(48.dp), 120, androidx.compose.ui.graphics.RectangleShape)
+                Box(Modifier.fillMaxSize().background(if (prefs.playerFromCover && canBlur) Brush.verticalGradient(listOf(tint.base.copy(alpha = .5f), tint.base.copy(alpha = .72f))) else Brush.verticalGradient(listOf(tint.lift, tint.base))))
             }
 
             if (showFull) CompositionLocalProvider(LocalGlass provides stage.takeIf { glass != null }) { Box(Modifier.fillMaxSize().graphicsLayer { val t = ((open.value - .35f) / .65f).coerceIn(0f, 1f); alpha = t; translationY = (1 - t) * px(60.dp) }) {
@@ -334,7 +334,7 @@ private fun Transport(tint: Tint, modifier: Modifier) {
         val source = remember { MutableInteractionSource() }
         val corner by animateDpAsState(if (player.playing) 24.dp else 38.dp, spring(.5f, 400f), label = "corner")
         Box(
-            Modifier.press(source, .9f).size(76.dp).then(LocalGlass.current?.let { Modifier.glass(it, RoundedCornerShape(corner), tint.accent.copy(alpha = .78f)) } ?: Modifier.clip(RoundedCornerShape(corner)).background(tint.accent))
+            Modifier.press(source, .9f).size(76.dp).then(LocalGlass.current?.let { Modifier.glass(it, RoundedCornerShape(corner), tint.accent.copy(alpha = .78f), overPage = false) } ?: Modifier.clip(RoundedCornerShape(corner)).background(tint.accent))
                 .clickable(source, ripple(color = tint.base)) { haptic.performHapticFeedback(HapticFeedbackType.Confirm); player.toggle() }
                 .semantics { contentDescription = if (player.playing) "Pause" else "Play" }, Alignment.Center
         ) {
@@ -356,7 +356,7 @@ private fun PaneTab(label: String, icon: ImageVector, on: Boolean, tint: Tint, m
     val fill by animateColorAsState(if (on) tint.ink else tint.faint, label = "tab"); val ink by animateColorAsState(if (on) tint.base else tint.ink, label = "tabInk")
     val source = remember { MutableInteractionSource() }
     val pane = LocalGlass.current
-    Row(modifier.press(source).height(44.dp).then(if (pane != null) Modifier.glass(pane, CircleShape, if (on) fill.copy(alpha = .88f) else fill.copy(alpha = fill.alpha * .7f)) else Modifier.clip(CircleShape).background(fill)).clickable(source, null, onClick = onClick).semantics { this.contentDescription = if (on) "Hide $label" else "Show $label" }, Arrangement.Center, Alignment.CenterVertically) {
+    Row(modifier.press(source).height(44.dp).then(if (pane != null) Modifier.glass(pane, CircleShape, if (on) fill.copy(alpha = .88f) else fill.copy(alpha = fill.alpha * .7f), overPage = false) else Modifier.clip(CircleShape).background(fill)).clickable(source, null, onClick = onClick).semantics { this.contentDescription = if (on) "Hide $label" else "Show $label" }, Arrangement.Center, Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(20.dp), tint = ink); Text(label, Modifier.padding(start = 8.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge, color = ink)
     }
 }

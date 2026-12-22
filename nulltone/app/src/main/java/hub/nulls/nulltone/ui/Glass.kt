@@ -34,6 +34,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 
+val canBlur = Build.VERSION.SDK_INT >= 31
+
 /** Something drawn on screen that glass can look through to. */
 class Behind internal constructor(internal val layer: GraphicsLayer) { internal var at by mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy()) }
 
@@ -52,8 +54,8 @@ fun Modifier.seenThrough(b: Behind, background: Color = Color.Transparent): Modi
     drawLayer(b.layer)
 }
 
-/** A pane that blurs, brightens and, near its edge, bends whatever is behind it. */
-fun Modifier.glass(behind: Behind, shape: CornerBasedShape, color: Color): Modifier = composed {
+/** A pane that blurs, brightens and, near its edge, bends whatever is behind it. [overPage] when that can be anything, not a calm backdrop. */
+fun Modifier.glass(behind: Behind, shape: CornerBasedShape, color: Color, overPage: Boolean = true): Modifier = composed {
     val pane = rememberGraphicsLayer(); var at by remember { mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy()) }
     val lens = remember { if (Build.VERSION.SDK_INT >= 33) RuntimeShader(LENS) else null }
     onGloballyPositioned { at = it }.clip(shape).drawWithContent {
@@ -66,8 +68,10 @@ fun Modifier.glass(behind: Behind, shape: CornerBasedShape, color: Color): Modif
             drawLayer(pane)
         }
         // Without blur, busy covers underneath would make labels unreadable.
-        drawRect(if (Build.VERSION.SDK_INT >= 31) color else color.copy(alpha = maxOf(color.alpha, .9f)))
+        drawRect(if (Build.VERSION.SDK_INT >= 31 || !overPage) color else color.copy(alpha = maxOf(color.alpha, .9f)))
         drawContent()
+        // A faint dark line first, so glass still has an edge on a pale page.
+        drawRoundRect(Color.Black.copy(alpha = .10f), cornerRadius = CornerRadius(radius), style = Stroke(1.5f.dp.toPx()))
         // Light catching the rim: strongest at the top, and a little on the far edge.
         val w = 1.dp.toPx()
         drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = .5f), .45f to Color.White.copy(alpha = .08f), 1f to Color.White.copy(alpha = .22f)), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(radius - w / 2), style = Stroke(w))

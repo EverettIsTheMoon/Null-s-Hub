@@ -60,7 +60,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Toggle("Download on Wi-Fi only", null, p.downloadOnWifiOnly) { v -> settings.edit { it.copy(downloadOnWifiOnly = v) } }
             }
             Group("Look and lyrics") {
-                MenuItem(Icons.Rounded.Palette, "Themes", listOfNotNull(p.theme.label, if (p.glass) "Liquid glass" else null, if (p.pureBlack) "Pure black" else null, if (p.accent != null) "Your colour" else null).joinToString(", ")) { ui.navigate("themes") }
+                MenuItem(Icons.Rounded.Palette, "Themes", listOfNotNull(p.theme.label, if (p.glass) "Liquid glass" else null, if (p.pureBlack) "Pure black" else null, if (p.accent != null) "Your color" else null).joinToString(", ")) { ui.navigate("themes") }
                 MenuItem(Icons.Rounded.Lyrics, "Lyrics sources", p.sources.filter { it.enabled }.joinToString(", ") { it.name }.ifEmpty { "None turned on" }) { ui.navigate("sources") }
             }
             Group("Playback") {
@@ -113,9 +113,9 @@ fun ThemesScreen(onBack: () -> Unit) {
             }
             Toggle("Liquid glass", listOfNotNull("See-through bars that bend what's behind them", glassNote).joinToString(". "), p.glass) { v -> settings.edit { it.copy(glass = v) } }
             Toggle("Pure black", if (p.pureBlack && !dark) "Shows when the app is dark. It's light right now." else "Turns dark backgrounds fully black, which saves power on OLED screens", p.pureBlack) { v -> settings.edit { it.copy(pureBlack = v) } }
-            Toggle("Match the player to the cover", "Turn off to use your colour there too", p.playerFromCover) { v -> settings.edit { it.copy(playerFromCover = v) } }
-            Group("Colour") {
-                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).semantics { selectableGroup() }) {
+            Toggle("Match the player to the cover", "Turn off to use your color there too", p.playerFromCover) { v -> settings.edit { it.copy(playerFromCover = v) } }
+            Group("Color") {
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).semantics { selectableGroup() }, horizontalArrangement = Arrangement.SpaceBetween, maxItemsInEachRow = 5) {
                     Swatch("Nulltone", listOf(Color(0xFFE0703F), Color(0xFF2E6554)), p.accent == null) { settings.edit { it.copy(accent = null) } }
                     colours.forEach { (name, a) -> Swatch(name, listOf(a.swatch(), a.swatch()), p.accent == a) { settings.edit { it.copy(accent = a) } } }
                 }
