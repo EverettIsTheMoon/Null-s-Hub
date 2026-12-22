@@ -5397,12 +5397,13 @@ function ensureRemoteSpots() {
 }
 function updateRemotes(dt) {
   for (const r of remotes.values()) {
+    if (KA.on && KA.lunge && KA.r === r) continue;      // the lunge moves them
     const av = r.av; av.g.visible = r.seen && r.alive && !r.won;
     if (!av.g.visible) { if (r.spot) r.spot.intensity = 0; continue; }
     const before = r.pos.clone();
     if (r.pos.distanceTo(r.tpos) > 4) r.pos.copy(r.tpos); else r.pos.lerp(r.tpos, Math.min(1, dt * 12));
     let dy = r.tyaw - r.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; r.yaw += dy * Math.min(1, dt * 12);
-    if ((BTM.on && r.id === BTM.monId) || r.ripped || (BTM.me && r.hidden && BTM.seekT <= 0 && r.pos.distanceTo(player.pos) > 2.5)) { av.g.visible = false; if (r.spot) r.spot.intensity = 0; continue; }
+    if ((BTM.on && r.id === BTM.monId) || r.ripped || (KA.on && !KA.preview && KA.root && r.pos.distanceTo(KA.root.position) < 1.25) || (BTM.me && r.hidden && BTM.seekT <= 0 && r.pos.distanceTo(player.pos) > 2.5)) { av.g.visible = false; if (r.spot) r.spot.intensity = 0; continue; }
     av.g.position.copy(r.pos); av.g.rotation.y = r.yaw;
     av.pivot.rotation.x = r.pitch;
     av.label.position.y = 2.05 - r.crouch * 0.5;
@@ -5872,9 +5873,9 @@ function btmUpdate(dt, t) {
     for (const r of btmPrey()) {
       const d = Math.hypot(r.pos.x - player.pos.x, r.pos.z - player.pos.z); near = Math.min(near, d);
       if (!grace && !KA.on && d < 1.25 && Math.abs(r.pos.y - player.pos.y) < 1.6 && !(r.killT > performance.now())) {
-        r.killT = performance.now() + 8000; r.ripped = true;
+        const hold = (KILLS.find(k => k.id === SHOP.sel).len + 3) * 1000; r.killT = performance.now() + hold; r.ripped = true;
         if (r.bot) { r.alive = false; BTM.dead.add(r.id); addCoins(10); message(`You caught ${r.name}. +10 coins`, 3); for (const B of BTM.bots) if (B.r.pos.distanceTo(player.pos) < 25) B.panic = 6; }
-        else { Net.send(EV.KILL, {}, r.id); message(`You caught ${r.name}.`, 3); setTimeout(() => { r.ripped = false; }, 8000); }
+        else { Net.send(EV.KILL, {}, r.id); message(`You caught ${r.name}.`, 3); setTimeout(() => { r.ripped = false; }, hold); }
         btmKillStart(r);
       }
     }
@@ -6096,7 +6097,7 @@ function buildHuman(shirt, seed = 0) {
   add(new THREE.BoxGeometry(0.025, 0.04, 0.03), skin, 0, -0.01, -0.112, head);                      // nose
   add(new THREE.BoxGeometry(0.045, 0.008, 0.01), dark, 0, -0.055, -0.104, head);                   // mouth
   for (const x of [-0.11, 0.11]) add(new THREE.SphereGeometry(0.025, 8, 6), skin, x, 0, 0, head).scale.set(0.5, 1, 0.8);   // ears
-  return { g, rig, chest, pivot, head, legs, arms, skin, eyes };
+  return { g, rig, chest, pivot, head, legs, arms, skin, hair, eyes };
 }
 // walk cycle and crouch, driven from updateRemotes
 function poseHuman(h, phase, walk, crouch, run, t) {
@@ -6290,43 +6291,120 @@ function kaRoom(foot, yaw, s) {
 function btmKillStart(r, kind = SHOP.sel, opt = {}) {
   const def = KILLS.find(k => k.id === kind) || KILLS[0];
   if (!KG.gltf) return;
-  const preview = !!opt.preview, yaw = preview ? opt.yaw : player.yaw;
+  kaClear();
+  const preview = !!opt.preview, dx0 = preview ? 0 : r.pos.x - player.pos.x, dz0 = preview ? 0 : r.pos.z - player.pos.z;
+  const yaw = preview ? opt.yaw : Math.hypot(dx0, dz0) > 0.2 ? Math.atan2(-dx0, -dz0) : player.yaw;      // you turn to them, wherever they touched you
   const eye = preview ? opt.eye : camera.position.y - player.pos.y;
   const root = KG.root; scene.add(root);
   root.position.set(camera.position.x, camera.position.y - eye, camera.position.z); root.rotation.set(0, yaw, 0); root.scale.setScalar(eye / 1.95);
-  Object.assign(KA, { on: true, kind: def.id, len: def.len, preview, yaw, eye, t: 0, r, root, blood: [], flows: [], pools: [], scr: [], ev: KINFO[def.id].events.slice(), base: 0, dim: 1,
+  Object.assign(KA, { on: true, kind: def.id, len: def.len, preview, yaw, eye, t: 0, r, root, lunge: null, out: null, blood: [], flows: [], pools: [], scr: [], ev: KINFO[def.id].events.slice(), base: 0, dim: 1,
     pitch: preview ? -0.05 : player.pitch });
   KA.bloodM = KA.bloodM || new THREE.MeshBasicMaterial({ color: 0x4a0000 });
   KA.light = { c: ambient.color.getHex(), i: ambient.intensity, fc: flash.color.getHex(), fi: flash.intensity, fa: flash.angle, f2: fill.intensity };
-  KA.from = null;
   if (!preview) {
     const b = kaRoom(KINFO[def.id].foot, yaw, eye / 1.95);
-    KA.room = b; KA.from = { x: root.position.x, z: root.position.z, yaw }; KA.to = b;
-    player.pos.x = b.x; player.pos.z = b.z; player.yaw = b.yaw;   // you stay where the kill put you
+    KA.room = b; root.position.x = b.x; root.position.z = b.z; root.rotation.y = b.yaw;
   }
-  if (def.id === 'half') flash.angle = 0.72;   // wide enough for both halves
-  ambient.color.set(0x8a6a58); ambient.intensity = 0.7; flash.color.set(0xffe2c8);
   if (KG.mats.shirt) KG.mats.shirt.color.setHex((r && r.av && r.av.shirt) ?? 0x3989e8);
   if (KG.face) KG.face.color.copy(KG.face0);
   for (const [n, on] of [['VictimBody', true], ['VictimTop', false], ['VictimBot', false]]) kaNode(n).visible = on;
   KG.mixer.stopAllAction();
   const a = KG.mixer.clipAction(KG.clips[def.id]); a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.play();
   KG.mixer.update(0);
+  // the one on the ground should be the one you caught: same skin, same hair
+  const h = r && r.av && r.av.h;
+  if (KG.mats.skin) { KG.skin0 = KG.skin0 || KG.mats.skin.color.clone(); KG.mats.skin.color.copy(h ? h.skin.color : KG.skin0); if (KG.face) { KG.face0.copy(KG.mats.skin.color); KG.face.color.copy(KG.face0); } }
+  if (KG.mats.hair) { KG.hair0 = KG.hair0 || KG.mats.hair.color.clone(); KG.mats.hair.color.copy(h && h.hair ? h.hair.color : KG.hair0); }
+  kaLungeStart(r);
   $('btm').style.visibility = 'hidden';
 }
+// ---- into the kill and out of it. Every kill starts from the same picture (they stand in front of you, your claws are up),
+// so one lunge fits them all: you turn to them, your arms come up, and they are dragged round to face you.
+const kaSm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, kaTurn = a => { a %= Math.PI * 2; return a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a; };
+const _kv = new THREE.Vector3(), _kq = new THREE.Quaternion(), _kq2 = new THREE.Quaternion(), _ke = new THREE.Euler(0, 0, 0, 'YXZ'), _km = new THREE.Matrix4(), _km2 = new THREE.Matrix4();
+const kaMix = (a, b, k) => a + (b - a) * k;
+// the light of the hunt (0) to the light of the kill (1)
+function kaLight(k) {
+  const l = KA.light; if (!l) return;
+  ambient.color.setHex(l.c).lerp(_kc.setHex(0x8a6a58), k); ambient.intensity = kaMix(l.i, 0.7, k); flash.color.setHex(l.fc).lerp(_kc.setHex(0xffe2c8), k);
+  flash.angle = kaMix(l.fa, KA.kind === 'half' ? 0.72 : l.fa, k); // wide enough for both halves
+  flash.intensity = kaMix(l.fi, (KA.preview || LOW ? 10 : MED ? 9 : 22) * KA.dim, k); fill.intensity = kaMix(l.f2, 0.6 * KA.dim * KA.dim, k);
+}
+function kaLungeStart(r) {
+  const root = KA.root; root.updateMatrixWorld(true); KG.cam.matrixWorld.decompose(_kv, _kq, _ks); _ke.setFromQuaternion(_kq);
+  const L0 = KA.lunge = { t: 0, p0: camera.position.clone(), p1: _kv.clone(), x1: _ke.x, y1: _ke.y, z1: _ke.z, av: null };
+  _ke.setFromQuaternion(camera.quaternion); L0.x0 = _ke.x; L0.y0 = _ke.y; L0.z0 = _ke.z; L0.turn = kaTurn(L0.y1 - L0.y0);
+  kaNode('hips').getWorldPosition(_kv); L0.to = { x: _kv.x - root.position.x, z: _kv.z - root.position.z }; L0.r1 = Math.hypot(L0.to.x, L0.to.z); L0.a1 = Math.atan2(L0.to.x, L0.to.z);
+  let far = 0;
+  if (r && r.av && r.av.g && r.pos) {
+    const x = r.pos.x - camera.position.x, z = r.pos.z - camera.position.z; L0.av = r.av; L0.r0 = Math.max(0.35, Math.hypot(x, z)); L0.a0 = Math.hypot(x, z) > 0.05 ? Math.atan2(x, z) : L0.a1; L0.swing = kaTurn(L0.a1 - L0.a0);
+    L0.vy0 = r.pos.y; L0.yaw0 = r.av.g.rotation.y; L0.spin = kaTurn(root.rotation.y + Math.PI - L0.yaw0); L0.walk = r.walk || 0; L0.crouch = r.crouch || 0; L0.ph = r.animPh || 0; L0.pitch = r.av.pivot.rotation.x;
+    L0.ha = r.av.h.arms.map(a => a.sh.rotation.x); if (r.spot) r.spot.intensity = 0; r.av.g.visible = true; far = Math.abs(L0.spin);
+  }
+  L0.len = Math.min(0.85, 0.42 + 0.10 * Math.abs(L0.turn) + 0.05 * far + 0.18 * L0.p0.distanceTo(L0.p1));
+  kaNode('VictimRoot').visible = !L0.av; kaNode('Monster').visible = true; kaNode('m_body').visible = false;      // the reach would put your eyes inside your own chest
+  play('growllow', { vol: 1.3, rate: 0.85 }); burst({ freq: 420, q: 0.6, dur: 0.3, vol: 0.45, pitchDrop: 0.5 });
+  killLunge(0);
+}
+function killLunge(dt) {
+  const q = KA.lunge, root = KA.root; q.t += dt; const k = Math.min(1, q.t / q.len), e = kaSm(k), hop = Math.sin(Math.PI * k);
+  // your eyes: from where you were looking to where the kill looks, leaning into it on the way
+  camera.position.lerpVectors(q.p0, q.p1, e); camera.position.y -= 0.05 * hop;
+  _ke.set(kaMix(q.x0, q.x1, e), q.y0 + q.turn * e, kaMix(q.z0, q.z1, e) + 0.03 * hop * Math.sign(q.turn || 1)); camera.quaternion.setFromEuler(_ke);
+  // your body goes with your eyes, not with the spot the kill will happen on; the arms come up from below, claws first, reaching for them
+  const mo = kaNode('Monster'), up = 1 - kaSm((k - 0.12) / 0.8), s = root.scale.x, yaw = q.y0 + q.turn * e, w = kaSm((k - 0.2) / 0.75), back = 0.22 * up - 0.34 * w; root.updateMatrixWorld(true);
+  _kv.set(Math.sin(yaw) * back + camera.position.x, camera.position.y - q.p1.y + root.position.y - 0.75 * up + 0.42 * w, Math.cos(yaw) * back + camera.position.z);
+  _km.compose(_kv, _kq2.setFromEuler(_ke.set(0, yaw, 0)), _ks.set(s, s, s)); _km2.copy(mo.parent.matrixWorld).invert().multiply(_km).decompose(mo.position, mo.quaternion, mo.scale);
+  // them: slowed, dragged round, standing in front of you by the time the claws arrive
+  if (q.av) {
+    const av = q.av, v = kaSm((k - 0.05) / 0.9), a = q.a0 + q.swing * v, d = Math.max(kaMix(q.r0, q.r1, v), 0.5 * hop), h = av.h;
+    av.g.position.set(camera.position.x + Math.sin(a) * d, kaMix(q.vy0, root.position.y, v), camera.position.z + Math.cos(a) * d); av.g.rotation.y = q.yaw0 + q.spin * v;
+    poseHuman(h, q.ph + 5 * v * q.walk, q.walk * (1 - v), q.crouch * (1 - v), false, 0); av.pivot.rotation.x = q.pitch * (1 - v) + 0.16 * hop;
+    h.chest.rotation.x += 0.16 * hop;                                                             // they lean away
+    h.arms.forEach((o, i) => { o.sh.rotation.x = q.ha[i] * (1 - v) + 0.9 * hop * v; o.el.rotation.x = 0.35 * (1 - v) + 0.9 * hop * v + 0.05; });      // and throw their hands up
+    av.label.visible = av.beam.visible = false;
+  }
+  kaLight(e);
+  if (k >= 1) {
+    mo.position.set(0, 0.42 / s, -0.34 / s); mo.quaternion.identity(); mo.scale.set(1, 1, 1); kaNode('VictimRoot').visible = true;      // the reach runs on into the grab
+    if (q.av) { q.av.g.visible = false; q.av.label.visible = true; }
+    KA.lunge = null; root.updateMatrixWorld(true);
+  }
+}
+// out of it: you straight up over the body, your arms drop, and you can already look around
+function killOut(dt) {
+  const mo = kaNode('Monster');
+  if (!KA.out) {
+    const q = KA.out = { t: 0, p: camera.position.clone(), q: camera.quaternion.clone() }; _ke.setFromQuaternion(camera.quaternion);
+    player.pos.x = camera.position.x; player.pos.z = camera.position.z; collide(player.pos, 0.3, player.pos.y, 1.75);
+    player.pos.y = Math.max(player.pos.y, groundHeight(player.pos.x, player.pos.z, player.pos.y)); player.vy = 0;
+    player.yaw = _ke.y; player.pitch = clamp(_ke.x, -0.4, 0.2);
+  }
+  const q = KA.out; q.t += dt; const k = Math.min(1, q.t / 0.65), e = kaSm(k);
+  camera.position.lerpVectors(q.p, _kv.set(player.pos.x, player.pos.y + 1.95, player.pos.z), e);
+  camera.quaternion.copy(q.q).slerp(_kq.setFromEuler(_ke.set(player.pitch, player.yaw, 0)), e);
+  mo.position.y = -1.1 * kaSm(k * 1.4); kaLight(1 - e);
+  if (k >= 1) killAnimEnd();
+}
+// the body stays where it fell until the next kill, or until you have left it
+function kaClear() {
+  if (!KA.left) return; KA.left = false; clearTimeout(KA.leftT);
+  for (const b of KA.blood) KA.root.remove(b.m);
+  for (const p of KA.pools) { KA.root.remove(p.m); if (p.m.geometry.parameters.radius === 1) p.m.geometry.dispose(); }
+  KA.blood = []; KA.pools = []; scene.remove(KA.root); KG.mixer.stopAllAction();
+}
+function kaLeave() { KA.leftT = setTimeout(() => { if (KA.left && !KA.on && KA.root.position.distanceTo(player.pos) < 14) kaLeave(); else if (KA.left && !KA.on) kaClear(); }, 15000); }
 function killAnimUpdate(dt) {
+  if (KA.lunge) { killLunge(dt); return; }
   const T = (KA.t += dt);
   KG.mixer.update(dt);
-  if (KA.from) {   // swing round to where there is room while you grab them
-    const k = Math.min(1, T / 0.35), e = k * k * (3 - 2 * k), a = KA.from, b = KA.to;
-    KA.root.position.x = a.x + (b.x - a.x) * e; KA.root.position.z = a.z + (b.z - a.z) * e; KA.root.rotation.y = a.yaw + (b.yaw - a.yaw) * e; if (k === 1) KA.from = null;
-  }
+  if (!KA.out) { const g = 1 - kaSm(T / 0.2), s = KA.root.scale.x; kaNode('Monster').position.set(0, 0.42 * g / s, -0.34 * g / s); kaNode('m_body').visible = g <= 0; }
   KA.root.updateMatrixWorld(true);
-  KG.cam.matrixWorld.decompose(camera.position, camera.quaternion, _ks);
+  if (!KA.out) KG.cam.matrixWorld.decompose(camera.position, camera.quaternion, _ks);
   // near things burn out white under the flashlight: ease it off close to the floor, and while the teeth and the meat are in your face
   const mouth = KA.kind === 'feast' ? Math.min(1, Math.max(0, (T - 1.5) / 0.4)) * Math.min(1, Math.max(0, (4.4 - T) / 0.4)) : 0;
-  KA.dim = Math.min(1, Math.max(0.36, Math.pow((camera.position.y - KA.root.position.y) / (KA.eye * 0.62), 2))) * (1 - 0.5 * mouth);
-  flash.intensity = (KA.preview || LOW ? 10 : MED ? 9 : 22) * KA.dim; fill.intensity = 0.6 * KA.dim * KA.dim;
+  if (!KA.out) KA.dim = Math.min(1, Math.max(0.36, Math.pow((camera.position.y - KA.root.position.y) / (KA.eye * 0.62), 2))) * (1 - 0.5 * mouth);
+  if (!KA.out) kaLight(1);
   if (KA.kind === 'choke' && KG.face) KG.face.color.copy(KG.face0).multiply(_kc.setRGB(1, 1, 1).lerp(_kc2.setRGB(0.50, 0.21, 0.50), Math.min(1, Math.max(0, (T - 0.7) / 4.2))));   // no air: red, then purple
   while (KA.ev.length && KA.ev[0].f / 30 <= T) kaEvent(KA.ev.shift());
   for (const fl of KA.flows) {
@@ -6343,19 +6421,18 @@ function killAnimUpdate(dt) {
     if (b.life <= 0) { KA.root.remove(b.m); KA.blood.splice(i, 1); }
   }
   if (KA.scr.length || KA.scrOn) { KA.scrOn = KA.scr.length > 0; kaScreenDraw(); }
-  if (T >= KA.len) killAnimEnd();
+  if (T >= KA.len) { if (KA.preview) killAnimEnd(); else killOut(dt); }
 }
 function killAnimEnd(finish = true) {
-  if (!KA.on) return;
+  if (!KA.on) { if (!finish) kaClear(); return; }
   KA.on = false; if (KA.kind === 'choke') kaHush();
-  for (const b of KA.blood) KA.root.remove(b.m);
-  for (const p of KA.pools) { KA.root.remove(p.m); if (p.m.geometry.parameters.radius === 1) p.m.geometry.dispose(); }
-  scene.remove(KA.root); KG.mixer.stopAllAction();
-  KA.blood = []; KA.pools = []; KA.flows = []; KA.scr = []; KA.scrOn = false; kaScreenDraw();
+  if (KA.lunge && KA.lunge.av) { KA.lunge.av.g.visible = false; KA.lunge.av.label.visible = true; }
+  KA.lunge = KA.out = null; const mo = kaNode('Monster'); kaNode('m_body').visible = true; mo.position.set(0, 0, 0); mo.quaternion.identity(); mo.scale.set(1, 1, 1); kaNode('VictimRoot').visible = true;
+  KA.left = true; if (KA.preview || !finish) kaClear(); else { mo.visible = false; for (const b of KA.blood) KA.root.remove(b.m); KA.blood = []; kaLeave(); }
+  KA.flows = []; KA.scr = []; KA.scrOn = false; kaScreenDraw();
   if (KA.light) { ambient.color.setHex(KA.light.c); ambient.intensity = KA.light.i; flash.color.setHex(KA.light.fc); flash.intensity = KA.light.fi; flash.angle = KA.light.fa; fill.intensity = KA.light.f2; KA.light = null; }
   $('hurt').style.opacity = 0; $('btm').style.visibility = '';
   if (KA.preview) { KA.preview = false; $('kaPrev').classList.remove('on'); $('start').style.display = 'flex'; showPanel('pShop'); renderShop(); return; }
-  player.pitch = KA.pitch;
 }
 // the shop's preview: plays on the title screen with a stand-in survivor
 function killPreview(kind) {
