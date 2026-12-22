@@ -1,0 +1,96 @@
+package hub.nulls.nulltone.player
+
+import android.content.Context
+import android.net.Uri
+import androidx.core.content.edit
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.FileDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import hub.nulls.nulltone.App
+import hub.nulls.nulltone.data.DownloadState
+import hub.nulls.nulltone.data.WEB_AGENT
+import kotlinx.coroutines.runBlocking
+import java.io.File
+
+/**
+ * Where audio bytes come from. Downloads are read straight from disk; everything else goes
+ * through a cache, and the network is only asked for a URL when bytes are actually missing.
+ */
+@UnstableApi
+class AudioStore(private val app: App) {
+    private val cache = SimpleCache(
+        File(app.cacheDir, "audio"), LeastRecentlyUsedCacheEvictor(app.settings.now.cacheMb * 1024L * 1024L), StandaloneDatabaseProvider(app),
+    )
+    /** Which format each cached song started in, so one file never mixes two encodings. */
+    private val formats = app.getSharedPreferences("formats", Context.MODE_PRIVATE)
+
+    fun uri(trackId: String): Uri = Uri.parse("nulltone://track/$trackId")
+
+    val factory: DataSource.Factory = run {
+        val http = OkHttpDataSource.Factory(app.http).setUserAgent(WEB_AGENT)
+        val network = DataSource.Factory { PiecewiseSource(http.createDataSource(), ::link) }
+        val cached = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(network)
+            .setCacheKeyFactory { it.uri.lastPathSegment!! }
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        DataSource.Factory { Switch(cached) }
+    }
+
+    /** Called for every piece, so a link that expires halfway through a song is renewed without a break. */
+    private fun link(spec: DataSpec): Uri {
+        val id = spec.uri.lastPathSegment!!
+        val prefs = app.settings.now
+        val quality = if (app.onMeteredNetwork()) prefs.mobileQuality else prefs.wifiQuality
+        val pinned = if (cache.getCachedBytes(id, 0, C.LENGTH_UNSET.toLong()) > 0) formats.getInt(id, -1).takeIf { it != -1 } else null
+        val source = app.streams.resolve(id, quality, pinned)
+        if (source.itag != pinned) {
+            // Started a different format than the cached one: the old bytes are useless now.
+            if (pinned != null && spec.position > 0) { cache.removeResource(id); throw FormatChanged() }
+            if (pinned != null) cache.removeResource(id)
+            formats.edit { putInt(id, source.itag) }
+        }
+        return Uri.parse(source.url)
+    }
+
+    class FormatChanged : java.io.IOException("Audio format changed")
+
+    /** The URL stopped working; make the next attempt fetch a new one. */
+    fun expire(id: String) = app.streams.forget(id)
+
+    fun cacheBytes(): Long = cache.cacheSpace
+    fun clearCache() { cache.keys.toList().forEach { cache.removeResource(it) }; formats.edit { clear() } }
+
+    /** Picks disk or cache at open time, since a download may finish or be removed at any moment. */
+    private inner class Switch(private val cached: CacheDataSource.Factory) : DataSource {
+        private var active: DataSource? = null
+        private val listeners = mutableListOf<TransferListener>()
+        override fun addTransferListener(l: TransferListener) { listeners += l }
+        override fun open(spec: DataSpec): Long {
+            val id = spec.uri.lastPathSegment!!
+            val file = runBlocking { app.db.row(id) }?.takeIf { it.download == DownloadState.Done }?.file?.let(::File)?.takeIf { it.exists() }
+            val source: DataSource = if (file != null) FileDataSource() else cached.createDataSource()
+            listeners.forEach(source::addTransferListener)
+            active = source
+            return source.open(if (file != null) spec.withUri(Uri.fromFile(file)) else spec)
+        }
+        override fun read(b: ByteArray, off: Int, len: Int) = active!!.read(b, off, len)
+        override fun getUri(): Uri? = active?.uri
+        override fun getResponseHeaders(): Map<String, List<String>> = active?.responseHeaders ?: emptyMap()
+        override fun close() { active?.close(); active = null }
+    }
+
+    companion object {
+        /** True when a fresh URL is likely to fix the failure. */
+        fun isStaleUrl(e: Throwable): Boolean = generateSequence(e) { it.cause }.any {
+            it is FormatChanged || (it is HttpDataSource.InvalidResponseCodeException && it.responseCode in setOf(403, 404, 410, 416))
+        }
+    }
+}

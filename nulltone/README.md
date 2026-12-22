@@ -1,0 +1,46 @@
+# Nulltone
+
+An Android music player that streams from YouTube Music, with lyrics at the centre of it.
+
+- **Streaming**: search, home, charts, albums, artists, playlists and mixes. No account needed.
+- **Downloads**: songs, albums or whole playlists, with their lyrics, for playing offline.
+- **Lyrics from any server**: add any LRCLIB-compatible domain, or any address using `{title}`, `{artist}`, `{album}`, `{duration}` or `{videoId}`. It reads LRC, word-timed LRC, TTML, JSON and plain text. Sources are tried in the order you choose.
+- **A seek bar made of the lyrics**: thick where there's singing, thin where there isn't. Drag it to see the words you'd land on.
+- **Sync your own lyrics**: tap along with the song, fix any line, then keep it or publish it to LRCLIB.
+- Likes, playlists, history, queue reordering, sleep timer, speed, notification and headset controls.
+
+## Build
+
+Needs JDK 21 and an Android SDK with platform 37.1.
+
+```
+./gradlew :app:assembleRelease
+```
+
+To sign with your own key, create `keystore.properties` here (it's git-ignored) with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Without it, the debug key is used. Android only installs an update over an existing copy when both are signed with the same key.
+
+## Tests
+
+```
+./gradlew :app:testDebugUnitTest                   # offline
+NULLTONE_LIVE=1 ./gradlew :app:testDebugUnitTest   # also talks to YouTube Music and LRCLIB
+```
+
+## How it's put together
+
+| Part | Where |
+|---|---|
+| Catalogue (YouTube Music's web API) | `data/Catalog.kt` |
+| Audio links (NewPipe Extractor) | `data/Streams.kt` |
+| Playback, cache, queue | `player/` |
+| Downloads | `data/Downloads.kt` |
+| Lyrics parsing, sources, publishing | `lyrics/` |
+| Screens | `ui/` |
+
+If playback stops working after a change at YouTube, updating the NewPipe Extractor version in `app/build.gradle.kts` is usually the fix.
+
+## Licence
+
+NewPipe Extractor is GPL-3.0, so a distributed copy of this app has to be under GPL-3.0 too. The fonts, Gabarito and Hanken Grotesk, are under the SIL Open Font Licence (see `licenses/`).
+
+Not affiliated with YouTube or Google. YouTube's terms don't allow downloading or third-party playback without permission, so using it is your call.
