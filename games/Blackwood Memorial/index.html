@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Blackwood Memorial</title>
-<meta name="claude:search" content="A first-person 3D horror game set in a giant abandoned three-floor hospital. Explore dark corridors with a flashlight, find two keycards in the operating theatre and ER, and escape through the lobby. Level 2 is the Poolrooms: endless warm, white-tiled rooms, a giant pool and a giant spider. Level 3 is an endless dead mall watched by a tall thing with a camera for a head while a gaunt creature stalks the halls. Level 4 is a Christmas department store. Level 5 is the Pale Woods: an endless foggy forest soaked in blood where you hunt for three pages. Level 6 is the Backrooms: endless damp yellow rooms under humming fluorescent lights, three breaker switches, and a tall black thing called the Smudge. Survival horror in the style of an asylum or hospital exploration game.">
+<meta name="claude:search" content="A first-person 3D horror game set in a giant abandoned three-floor hospital. Explore dark corridors with a flashlight, find two keycards in the operating theatre and ER, and escape through the lobby. Level 2 is the Poolrooms: endless warm, white-tiled rooms, a giant pool and a giant spider. Level 3 is an endless dead mall watched by a tall thing with a camera for a head while a gaunt creature stalks the halls. Level 4 is a Christmas department store. Level 5 is the Pale Woods: an endless foggy forest soaked in blood where you hunt for three pages. Level 6 is the Backrooms: endless damp yellow rooms under humming fluorescent lights, three breaker switches, and a tall black thing called the Smudge. Level 7 is the Catacombs: candlelit tunnels and bone chapels under a church, four relics, and the Sexton. Be The Monster mode: one player is secretly picked to be the monster and hunts the others, with a roar and a seek ability; in singleplayer you hunt a bot survivor. Survival horror in the style of an asylum or hospital exploration game.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=IBM+Plex+Sans+Condensed:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -262,11 +262,48 @@ body.mobile .pstats{grid-template-columns:1fr 1fr 1fr}
 .pktop{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .online.sm{padding:3px 10px 3px 8px;font-size:11px}
 @media(max-width:760px){#start>#online{position:static;margin-top:10px}}
+/* ---- fear: the closer it is, the more the edges of your sight bleed ---- */
+#fear{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(ellipse at center,transparent 38%,rgba(70,0,0,.55) 70%,rgba(20,0,0,.95) 100%);transition:opacity .25s}
+#fear.pulse{animation:fearP .9s ease-in-out infinite}
+@keyframes fearP{50%{filter:brightness(1.6)}}
+#sub{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;pointer-events:none;background:#000}
+#sub.on{display:flex}
+#sub span{font:400 clamp(40px,9vw,120px)/1 "Special Elite",serif;color:#b3170f;letter-spacing:.08em;text-shadow:0 0 30px #f00;transform:scale(1.1) rotate(-2deg);text-align:center}
+#sub.face{background:#000 radial-gradient(circle at 50% 46%,#d8d0c0 0 9%,transparent 9.5%)}
+#sub.face span{font-size:clamp(70px,14vw,200px);color:#000;text-shadow:none}
+@media(prefers-reduced-motion:reduce){#fear.pulse{animation:none}}
+/* ---- mode picker ---- */
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin:4px 0 6px}
+.mode{margin:0;padding:10px 12px;text-align:left;display:grid;gap:2px;background:#1d1a17;border:1px solid #4a443c;border-radius:4px;font-size:15px}
+.mode small{font-weight:400;font-size:12px;color:var(--dim)}
+.mode[aria-checked="true"]{border-color:var(--blood);background:linear-gradient(90deg,rgba(179,23,15,.35),#1d1a17)}
+#modeBTM[aria-checked="true"] b{color:#ff4b3a;text-shadow:0 0 10px rgba(255,40,20,.6)}
+#rModeBtn{margin:4px 0}
+/* ---- Be The Monster HUD ---- */
+#btm{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:6px;color:#ffb3a8;text-shadow:0 0 6px #000}
+body.monster #btm{display:flex}
+body.monster #meters{display:none}
+#btm .bh{font:400 18px "Special Elite",serif;letter-spacing:.18em;color:#ff3b2e;text-shadow:0 0 14px rgba(255,30,10,.8)}
+#btm .ab{display:flex;align-items:center;gap:8px;width:230px;font:600 12px "IBM Plex Sans Condensed",sans-serif;letter-spacing:.14em}
+#btm .ab b{min-width:26px;text-align:center;border:1px solid #a33;border-radius:3px;color:#fff}
+#btm .ab span{width:46px}
+#btm .ab i{flex:1;height:7px;background:rgba(255,255,255,.1);border-radius:4px;overflow:hidden}
+#btm .ab em{display:block;height:100%;width:100%;background:#ff3b2e;box-shadow:0 0 8px #ff3b2e}
+#btm .ab.cd em{background:#6a2a24;box-shadow:none}
+#btm .ab.live em{background:#ffd35a;box-shadow:0 0 10px #ffd35a}
+#btmLeft{font-size:13px;color:#e8c8c2}
+body.monster #fx{background:radial-gradient(ellipse at center,transparent 40%,rgba(90,0,0,.7) 100%);mix-blend-mode:normal}
+body.monster #cross{background:#ff3b2e;width:6px;height:6px;margin:-3px}
+#seekfx{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 120px 30px rgba(255,200,60,.35);transition:opacity .3s}
+#seekfx.on{opacity:1}
+body.mobile #btm{bottom:calc(env(safe-area-inset-bottom) + 8px)}
+body.mobile #btm .ab{width:170px}
+body.monster #tUse,body.monster #tLight{display:none}
 </style>
 </head>
 <body>
 <div id="start" class="screen">
-  <div class="tag">A horror anthology · six levels</div>
+  <div class="tag">A horror anthology · seven levels</div>
   <h1>BLACKWOOD <span>MEMORIAL</span></h1>
   <div id="curLvl" class="chip"></div>
   <div id="online" class="online" role="status" aria-live="polite"><i></i>Players Online: <b class="onlineN">…</b></div>
@@ -284,11 +321,11 @@ body.mobile .pstats{grid-template-columns:1fr 1fr 1fr}
     <details class="howto"><summary>Controls</summary>
       <div class="keys mousekeys">
         <div><b>WASD</b>Move</div><div><b>Mouse</b>Look</div><div><b>Shift</b>Sprint</div>
-        <div><b>C</b>Crouch — in a room to hide</div><div><b>F</b>Flashlight</div><div><b>E</b>Interact</div><div><b>Q</b>Call it to you</div><div><b>T</b>Tracker tablet (60 s battery)</div><div><b>Voice</b>Talk loud and it hears you</div>
+        <div><b>C</b>Crouch — in a room to hide</div><div><b>F</b>Flashlight</div><div><b>E</b>Interact</div><div><b>Q</b>Call it to you</div><div><b>T</b>Tracker tablet (60 s battery)</div><div><b>Voice</b>Talk loud and it hears you</div><div><b>R / G</b>As the monster: roar / seek</div>
       </div>
       <div class="keys touchkeys">
         <div><b>Left thumb</b>Move</div><div><b>Right thumb</b>Look</div><div><b>Run</b>Sprint</div>
-        <div><b>Crouch</b>In a room to hide</div><div><b>Light</b>Flashlight</div><div><b>Use</b>Interact</div><div><b>Call</b>Call it to you</div><div><b>Tab</b>Tracker (60 s)</div>
+        <div><b>Crouch</b>In a room to hide</div><div><b>Light</b>Flashlight</div><div><b>Use</b>Interact</div><div><b>Call</b>Call it to you</div><div><b>Tab</b>Tracker (60 s)</div><div><b>Roar / Seek</b>As the monster</div>
       </div>
     </details>
     <p class="small">Best with headphones. <span class="mousekeys">Keyboard and mouse, or a touchscreen.</span><span class="touchkeys" style="display:none">Turn your phone sideways.</span></p>
@@ -297,6 +334,11 @@ body.mobile .pstats{grid-template-columns:1fr 1fr 1fr}
 
   <section class="panel" id="pLevels" hidden>
     <h2>Choose a level</h2>
+    <div class="modes" role="radiogroup" aria-label="Mode">
+      <button type="button" class="mode" id="modeSurvive" role="radio" aria-checked="true"><b>Survive</b><small>Find the way out. It hunts you.</small></button>
+      <button type="button" class="mode" id="modeBTM" role="radio" aria-checked="false"><b>Be The Monster</b><small>You hunt. A survivor runs and collects.</small></button>
+    </div>
+    <p class="small" id="modeNote" hidden></p>
     <ul class="levels">
       <li><button type="button" class="lvl" id="lvl1"><span class="ln">01</span><span class="lt"><b>Blackwood Memorial</b><small>Find the two keycards and escape the hospital</small></span><span class="play" aria-hidden="true">&#9654;</span></button></li>
       <li><button type="button" class="lvl" id="lvl2"><span class="ln">02</span><span class="lt"><b>The Poolrooms</b><small>Warm water, white tiles, and something with eight legs</small></span><span class="play" aria-hidden="true">&#9654;</span></button></li>
@@ -304,6 +346,7 @@ body.mobile .pstats{grid-template-columns:1fr 1fr 1fr}
       <li><button type="button" class="lvl" id="lvl4"><span class="ln">04</span><span class="lt"><b>Marlowe's at Christmas</b><small>Two floors, six buttons, and something in a red suit</small></span><span class="play" aria-hidden="true">&#9654;</span></button></li>
       <li><button type="button" class="lvl" id="lvl5"><span class="ln">05</span><span class="lt"><b>The Pale Woods</b><small>Endless fog, three pages, and blood on every tree</small></span><span class="play" aria-hidden="true">&#9654;</span></button></li>
       <li><button type="button" class="lvl" id="lvl6"><span class="ln">06</span><span class="lt"><b>The Backrooms</b><small>Yellow walls, wet carpet, the hum, and something tall in the next room</small></span><span class="play" aria-hidden="true">&#9654;</span></button></li>
+      <li><button type="button" class="lvl" id="lvl7"><span class="ln">07</span><span class="lt"><b>The Catacombs</b><small>Candlelit tunnels, walls of skulls, four relics, and the Sexton</small></span><span class="play" aria-hidden="true">&#9654;</span></button></li>
     </ul>
     <button type="button" class="back alt">Back</button>
   </section>
@@ -347,6 +390,8 @@ body.mobile .pstats{grid-template-columns:1fr 1fr 1fr}
     <div class="code"><span id="rCode">-----</span><button id="rCopy" type="button" class="alt sm">Copy</button></div>
     <p id="rKind" class="small"></p>
     <ul id="rPlayers" class="rooms"></ul>
+    <p id="rMode" class="small"></p>
+    <button id="rModeBtn" type="button" class="alt sm">Mode: Co-op survival</button>
     <p id="rWait" class="small"></p>
     <div class="menu row">
       <button id="rStart" type="button">Start</button>
@@ -366,6 +411,11 @@ body.mobile .pstats{grid-template-columns:1fr 1fr 1fr}
   <div id="hidden">HIDDEN</div>
   <div id="voice"><div class="vlabel">VOICE</div><div class="vbar"><i></i><b></b></div><div class="vstate">mic off</div></div>
   <div id="meters"><div>Flashlight<div class="meter" id="batt"><i></i></div></div><div>Stamina<div class="meter" id="stam"><i></i></div></div></div>
+  <div id="btm"><div class="bh">YOU ARE THE MONSTER</div>
+    <div class="ab" id="abRoar"><b>R</b><span>ROAR</span><i><em></em></i></div>
+    <div class="ab" id="abSeek"><b>G</b><span>SEEK</span><i><em></em></i></div>
+    <div id="btmLeft"></div></div>
+  <div id="seekfx"></div>
 </div>
 <div id="touch"><div id="stickhint">move</div><div id="stick"><i></i></div>
   <button class="tb" id="tUse" type="button">USE</button><button class="tb" id="tRun" type="button">RUN</button>
@@ -379,7 +429,7 @@ body.mobile .pstats{grid-template-columns:1fr 1fr 1fr}
   <div id="oRoom"></div><div class="om"><i id="oFill"></i></div><div id="oHint"></div></div>
   <div class="tb2"><i id="tTabBatt"></i></div></div></div>
 <div id="died" role="alert" aria-live="assertive"><div class="dwrap"><h1>YOU DIED</h1><div class="drule"></div><p class="dlvl" id="diedLvl"></p><p class="dstats" id="diedStats"></p></div></div>
-<div id="fx"></div><div id="black"></div><div id="grain"></div><div id="hurt"></div>
+<div id="fx"></div><div id="fear"></div><div id="black"></div><div id="grain"></div><div id="hurt"></div><div id="sub"><span></span></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script>
 /* Photon Realtime JS SDK 4.4.0 (c) Exit Games GmbH, from the npm package photon-realtime, Node websocket shim removed. License: https://www.photonengine.com/terms */
@@ -659,6 +709,8 @@ window.Photon = Photon;
       isPublic: () => !!(c && c.isJoinedToRoom() && c.myRoom().getCustomProperty('p')),
       started: () => !!(c && c.isJoinedToRoom() && c.myRoom().getCustomProperty('s')),
       setStarted(v) { if (c && c.isJoinedToRoom()) c.myRoom().setCustomProperty('s', v ? 1 : 0); },
+      setProps(o) { if (c && c.isJoinedToRoom()) c.myRoom().setCustomProperties(o); },
+      prop: k => c && c.isJoinedToRoom() ? c.myRoom().getCustomProperty(k) : undefined,
       players: () => !c || !c.isJoinedToRoom() ? [] : c.myRoomActorsArray().map(a => ({ id: a.actorNr, name: a.name || ('Player ' + a.actorNr) })),
       send(code, data, to) {
         if (!c || !c.isJoinedToRoom()) return;
@@ -672,11 +724,11 @@ window.Photon = Photon;
   function localBackend() {
     const ch = new BroadcastChannel('bw-net-' + APP_VERSION);
     const id = 1 + Math.floor(Math.random() * 1e6);
-    let name = 'Player', room = null, isPub = false, started = false, joinT = 0;
+    let name = 'Player', room = null, isPub = false, started = false, joinT = 0, props = {};
     const seen = new Map();   // id -> {room, name, pub, started, t, joinT}
     const live = () => { const now = Date.now(); for (const [k, v] of seen) if (now - v.t > 2500) { seen.delete(k); if (room && v.room === room) { emit('leave', k); emit('room'); } } };
     const members = () => { live(); const m = [...seen.entries()].filter(([, v]) => v.room === room).map(([k, v]) => ({ id: k, name: v.name, joinT: v.joinT })); m.push({ id, name, joinT }); return m.sort((a, b) => a.joinT - b.joinT || a.id - b.id); };
-    const hb = () => { if (room) ch.postMessage({ t: 'hb', id, room, name, pub: isPub, started, joinT, level: GAME_LEVEL }); else ch.postMessage({ t: 'ping', id }); };
+    const hb = () => { if (room) ch.postMessage({ t: 'hb', id, room, name, pub: isPub, started, joinT, level: GAME_LEVEL, props }); else ch.postMessage({ t: 'ping', id }); };
     setInterval(() => { hb(); live(); emit('rooms', rooms()); }, 500);
     const rooms = () => {
       live(); const by = {};
@@ -688,13 +740,16 @@ window.Photon = Photon;
       if (m.t === 'hb') {
         const was = seen.get(m.id);
         seen.set(m.id, { room: m.room, name: m.name, pub: m.pub, started: m.started, joinT: m.joinT, level: m.level || 1, t: Date.now() });
-        if (room && m.room === room) { if (!was || was.room !== room) { emit('join', m.id); emit('room'); } if (m.started && !started) { started = true; emit('room'); } }
+        if (room && m.room === room) {
+          // the room's properties belong to its master (the earliest member): adopt theirs
+          const ms = members(); if (ms[0] && ms[0].id === m.id && m.props && JSON.stringify(m.props) !== JSON.stringify(props)) { props = { ...m.props }; if (props.s && !started) started = true; emit('room'); }
+          if (!was || was.room !== room) { emit('join', m.id); emit('room'); } if (m.started && !started) { started = true; emit('room'); } }
       } else if (m.t === 'ev' && room && m.room === room && m.from !== id) {
         const ms = members(), masterId = ms[0] && ms[0].id;
         if (m.to === 'others' || m.to === 'all' || m.to === id || (m.to === 'master' && masterId === id)) emit('msg', m.code, m.data, m.from);
       }
     };
-    const enter = (code, pub) => { room = code; isPub = pub; started = false; joinT = Date.now(); hb(); setTimeout(() => emit('room'), 50); return code; };
+    const enter = (code, pub) => { room = code; isPub = pub; started = false; props = {}; joinT = Date.now(); hb(); setTimeout(() => emit('room'), 50); return code; };
     return {
       kind: 'local',
       connect(n) { name = n; emit('status', 'Online (local test link)'); return new Promise(r => setTimeout(r, 600)); },
@@ -713,6 +768,8 @@ window.Photon = Photon;
       master: () => { const m = members(); return m[0] ? m[0].id : id; },
       code: () => room || '', level: () => GAME_LEVEL, isPublic: () => isPub, started: () => started,
       setStarted(v) { started = !!v; hb(); },
+      setProps(o) { props = { ...props, ...o }; if (o.s) started = true; hb(); emit('room'); },
+      prop: k => props[k],
       players: () => members().map(({ id: i, name: n }) => ({ id: i, name: n })),
       send(code, data, to) {
         if (!room) return;
@@ -764,7 +821,7 @@ window.Photon = Photon;
   // ------------------------------------------------------------------ public API
   let be = null, myName = 'Player';
   const Net = {
-    EV: { STATE: 1, MON: 2, ITEM: 3, EXIT: 4, START: 5, NOISE: 6, CALL: 7, SYNC: 8, HELLO: 9, DIE: 10, SFX: 11, ALERT: 12, WIN: 13 },
+    EV: { STATE: 1, MON: 2, ITEM: 3, EXIT: 4, START: 5, NOISE: 6, CALL: 7, SYNC: 8, HELLO: 9, DIE: 10, SFX: 11, ALERT: 12, WIN: 13, ROAR: 14, SEEK: 15, KILL: 16 },
     MAX_PLAYERS,
     on(ev, fn) { (listeners[ev] || (listeners[ev] = [])).push(fn); },
     // can multiplayer work here at all?
@@ -795,9 +852,12 @@ window.Photon = Photon;
     isMaster() { return !!be && be.inRoom() && be.master() === be.me(); },
     masterId() { return be ? be.master() : 0; },
     code() { return be ? be.code() : ''; },
+    level() { return be && be.level ? be.level() : GAME_LEVEL; },
     isPublic() { return !!be && be.isPublic(); },
     started() { return !!be && be.started(); },
     setStarted(v) { if (be) be.setStarted(v); },
+    setProps(o) { if (be) be.setProps(o); },
+    prop(k) { return be ? be.prop(k) : undefined; },
     players() { return be ? be.players() : []; },
     send(code, data, to = 'others') { if (be) be.send(code, data, to); },
   };
@@ -1133,9 +1193,15 @@ const LOW = QUALITY === 'low';
 const MED = QUALITY === 'medium';   // full lighting + bump maps, lighter textures and shadows
 const HIGH = !LOW && !MED;
 // which level this page load plays: ?level=2 is the Poolrooms (the level menu reloads the page with it)
-const LEVEL = { 2: 2, 3: 3, 4: 4, 5: 5, 6: 6 }[new URLSearchParams(location.search).get('level')] || 1;
+const LEVEL = { 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7 }[new URLSearchParams(location.search).get('level')] || 1;
 const WILD = LEVEL === 5 || LEVEL === 6;   // the open, streamed levels: the Pale Woods and the Backrooms
-const LV = LEVEL === 6 ? {
+const LV = LEVEL === 7 ? {
+  files: ['layout.json', 'hospital.json', 'monster.json'], loading: 'Descending…', place: 'the Catacombs',
+  items: 'relics', out: 'Then find the iron gate.', lock: 'The iron gate', lockShort: 'It will not lift.', unlock: 'E — lift the gate',
+  unlocking: 'Chains rattle somewhere above. The gate begins to rise…', escape: 'Get to the iron gate — the Gatehouse, south',
+  hint: 'Relics lie in the ossuaries, the charnel house and the tomb. Crouch in a chamber to hide.',
+  intro: "You wake in a stone coffin with the lid pushed half off. Candles. Skulls in the walls, thousands of them, all facing you. Four saints' relics hold the iron gate shut. Something down here is still tending the dead, and it has heard you sit up.",
+} : LEVEL === 6 ? {
   files: ['layout.json', 'hospital.json', 'monster.json'], loading: 'Noclipping…', place: 'the Backrooms',
   items: 'breakers', out: 'Then find the way out.', lock: 'The door', lockShort: 'Not yet.', unlock: 'E', unlocking: 'The lights die…', escape: 'Find the red EXIT sign', hint: 'T — the signal finder points to the nearest breaker',
   intro: "You leaned on a wall at work, and the wall wasn't there. Now: damp carpet, yellow wallpaper, and the buzz of fluorescent lights that goes on forever. Three breaker switches feed those lights. Pull all three and a way out might open. Something tall and black is already walking towards the sound of you.",
@@ -1317,22 +1383,22 @@ function mergeGroup(group) {
 
 async function load() {
   const bar = $('bar').firstElementChild, txt = $('loadtxt');
-  let a = 0, at = WILD ? 1 : LEVEL === 4 ? 0.3e6 : LEVEL === 3 ? 0.12e6 : LEVEL === 2 ? 1.6e6 : 10.1e6, m = 0, mt = LEVEL === 4 ? 2.6e6 : LEVEL === 3 ? 1.1e6 : LEVEL === 2 ? 0.3e6 : 0.26e6;
+  let a = 0, at = WILD || LEVEL === 7 ? 1 : LEVEL === 4 ? 0.3e6 : LEVEL === 3 ? 0.12e6 : LEVEL === 2 ? 1.6e6 : 10.1e6, m = 0, mt = LEVEL === 4 ? 2.6e6 : LEVEL === 3 ? 1.1e6 : LEVEL === 2 ? 0.3e6 : 0.26e6;
   const upd = () => {
     const p = (a + m) / (at + mt);
     bar.style.width = (100 * clamp(p, 0, 1)).toFixed(1) + '%';
     txt.textContent = `${LV.loading} ${((a + m) / 1e6).toFixed(1)} MB`;
   };
   const [layout, hosp, mon] = await Promise.all([
-    LEVEL === 6 ? bkLayout() : LEVEL === 5 ? forestLayout() : fetchJSON(LV.files[0]),
-    WILD ? { scene: new THREE.Group() } : loadGLB(LV.files[1], (l, t) => { a = l; if (t) at = t; upd(); }),
+    LEVEL === 7 ? {} : LEVEL === 6 ? bkLayout() : LEVEL === 5 ? forestLayout() : fetchJSON(LV.files[0]),
+    WILD || LEVEL === 7 ? { scene: new THREE.Group() } : loadGLB(LV.files[1], (l, t) => { a = l; if (t) at = t; upd(); }),
     loadGLB(LV.files[2], (l, t) => { m = l; if (t) mt = t; upd(); }),
     loadSounds((k, n) => { if (k === n) txt.dataset.snd = 1; }),
   ]);
   L = layout;
   const holes1 = LEVEL === 1 ? [...(L.holes['1'] || [])] : [];
-  if (LEVEL === 1) dropBasement(L); else if (LEVEL === 3) mallSetup(layout, hosp); else if (LEVEL === 4) await storeSetup(layout, hosp); else if (LEVEL === 5) forestSetup(); else if (LEVEL === 6) bkSetup(); else setupPoolLook();
-  txt.textContent = LEVEL === 6 ? 'Wiring the lights…' : LEVEL === 5 ? 'Rolling in the fog…' : LEVEL === 4 ? 'Lighting the tree…' : LEVEL === 3 ? 'Turning off the lights…' : LEVEL === 2 ? 'Filling the pools…' : 'Building wards…';
+  if (LEVEL === 1) dropBasement(L); else if (LEVEL === 3) mallSetup(layout, hosp); else if (LEVEL === 4) await storeSetup(layout, hosp); else if (LEVEL === 5) forestSetup(); else if (LEVEL === 6) bkSetup(); else if (LEVEL === 7) catSetup(); else setupPoolLook();
+  txt.textContent = LEVEL === 7 ? 'Lighting the candles…' : LEVEL === 6 ? 'Wiring the lights…' : LEVEL === 5 ? 'Rolling in the fog…' : LEVEL === 4 ? 'Lighting the tree…' : LEVEL === 3 ? 'Turning off the lights…' : LEVEL === 2 ? 'Filling the pools…' : 'Building wards…';
   await new Promise(r => setTimeout(r, 30));
   const root = hosp.scene;
   root.updateMatrixWorld(true);
@@ -1370,6 +1436,7 @@ async function load() {
   if (LEVEL === 5) forestMonsterSetup();
   if (LEVEL === 6) bkMonsterSetup();
   if (LEVEL === 4) setupSanta();
+  if (LEVEL === 7) catMonsterSetup();
   buildCollision();
   buildNav();
   buildItems();
@@ -3777,6 +3844,355 @@ function bkReset() {
   forestSync(1.5, 1.5, true); forestPump(500);
 }
 
+// ------------------------------------------------------------------ Level 7: the Catacombs
+// Tunnels under St. Hollow's church, built in code: a maze of 3 m stone passages (a seeded recursive backtracker on
+// the odd cells of a 29 × 25 grid, with a few extra loops knocked through) and a handful of chambers carved over it:
+// the crypt you wake in, ossuaries walled with skulls, a bone chapel in the middle, a tomb full of shrouded bodies and
+// the gatehouse with the iron gate out. Candles are the only light. Four saints' relics open the gate.
+// The thing down here is the Sexton: the hospital's patient, ashen and shrouded, with white-hot eyes.
+const CAT = { gate: null, gateK: 0, dripT: 2, chantT: 25, bellT: 60, candles: null, flames: [], decals: [] };
+const CAW = 29, CAH = 25, CAC = 3, CAFH = 4, CACEIL = 3.1, CAT_T = 0.12;
+const CAT_ROOMS = [
+  { r: [1, 1, 5, 3], type: 'crypt' },          // you wake here
+  { r: [21, 1, 27, 5], type: 'ossuary' },
+  { r: [11, 9, 17, 15], type: 'chapel' },
+  { r: [1, 13, 5, 19], type: 'ossuary' },
+  { r: [23, 13, 27, 19], type: 'charnel' },
+  { r: [7, 19, 11, 23], type: 'tomb' },
+  { r: [17, 19, 21, 23], type: 'gatehouse' },  // the iron gate is in its south wall
+  { r: [11, 1, 15, 5], type: 'reliquary' },
+];
+const CAT_EXIT_I = 19;                         // the gate is at the south end of this column
+const CAT_RELICS = [['Relic of St. Agnes', 'ossuary', 0], ['Relic of St. Lucius', 'charnel', 0], ['Relic of St. Ambrose', 'tomb', 0], ['Relic of the Nameless Saint', 'ossuary', 1]];
+const CAT_NOTES = [
+  "Brother Anselm, 1871: We sealed the lower galleries after the cholera. We did not seal them fast enough. Something was already walking down there, and it had learned the bell.",
+  "The Sexton tends the dead. That was his whole life. He does not understand that you are not dead yet. He will fix that.",
+  "Four relics hold the gate. Take them from their niches and the iron will lift. The saints will not mind. The saints are not here any more.",
+  "If the candles all go out at once, do not move. Do not breathe. He is standing right next to you, listening.",
+  "I counted the skulls in the chapel wall to stay calm. Four thousand and eleven. Yesterday it was four thousand and ten.",
+  "DON'T LET HIM HEAR YOUR HEART",
+];
+
+function catTex(name, ts = 1, srgb = true) {
+  const t = texLoader.load('tex/' + name);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = HIGH ? 8 : 4;
+  return t;
+}
+// a wall of skulls: rows of crania with dark sockets, packed between courses of stacked long bones (tileable)
+function catBoneWall(n) {
+  const [c, x] = bkCanvas(n);
+  x.fillStyle = '#1a140e'; x.fillRect(0, 0, n, n);
+  const rnd = mrng(71, 3, 9), rows = 3, per = 6, rh = n / rows;
+  for (let r = 0; r < rows; r++) {
+    const y0 = r * rh;
+    // a course of long bones, ends knobbed
+    for (let k = 0; k < 4; k++) {
+      const by = y0 + rh * 0.62 + k * rh * 0.09, off = (k % 2) * n / 8 + rnd() * 6;
+      for (let bx = -n / 4; bx < n + n / 4; bx += n / 4) {
+        const g = x.createLinearGradient(0, by - 5, 0, by + 5); const tone = 150 + rnd() * 60;
+        g.addColorStop(0, `rgb(${tone},${tone * 0.9},${tone * 0.72})`); g.addColorStop(1, `rgb(${tone * 0.45},${tone * 0.4},${tone * 0.3})`);
+        x.fillStyle = g; const L0 = bx + off, L1 = L0 + n / 4 - 8;
+        x.fillRect(L0 + 6, by - 4, L1 - L0 - 12, 8);
+        for (const e of [L0 + 6, L1 - 6]) { x.beginPath(); x.arc(e, by - 3, 5, 0, 7); x.arc(e, by + 3, 5, 0, 7); x.fill(); }
+      }
+    }
+    // the skulls
+    for (let k = 0; k < per; k++) {
+      const cx = (k + 0.5 + (r % 2) * 0.5) * n / per, cy = y0 + rh * 0.3, w = n / per * 0.42, h = rh * 0.26;
+      for (const ox of [-n, 0, n]) {
+        const X = cx + ox; if (X < -w * 2 || X > n + w * 2) continue;
+        const tone = 170 + rnd() * 50, g = x.createRadialGradient(X - w * 0.3, cy - h * 0.4, 2, X, cy, w * 1.3);
+        g.addColorStop(0, `rgb(${tone + 30},${tone + 22},${tone})`); g.addColorStop(0.7, `rgb(${tone * 0.7},${tone * 0.62},${tone * 0.48})`); g.addColorStop(1, `rgb(${tone * 0.3},${tone * 0.25},${tone * 0.18})`);
+        x.fillStyle = g; x.beginPath(); x.ellipse(X, cy, w, h, 0, 0, 7); x.fill();
+        x.beginPath(); x.ellipse(X, cy + h * 0.75, w * 0.6, h * 0.45, 0, 0, 7); x.fill();                     // jaw
+        x.fillStyle = '#080503';
+        for (const s of [-1, 1]) { x.beginPath(); x.ellipse(X + s * w * 0.38, cy + h * 0.12, w * 0.24, h * 0.27, s * 0.2, 0, 7); x.fill(); }   // sockets
+        x.beginPath(); x.moveTo(X, cy + h * 0.32); x.lineTo(X - w * 0.1, cy + h * 0.6); x.lineTo(X + w * 0.1, cy + h * 0.6); x.fill();   // nose
+        x.fillStyle = '#2a2016'; for (let tth = -3; tth <= 3; tth++) x.fillRect(X + tth * w * 0.1 - 1, cy + h * 0.8, 2, h * 0.28);   // teeth gaps
+      }
+    }
+  }
+  // grime and wet streaks
+  const f = bkFbm(n, 5, 77), im = x.getImageData(0, 0, n, n), d = im.data;
+  for (let py = 0; py < n; py++) for (let px = 0; px < n; px++) { const o = (py * n + px) * 4, v = 0.55 + f(px, py) * 0.6; d[o] *= v; d[o + 1] *= v * 0.97; d[o + 2] *= v * 0.92; }
+  x.putImageData(im, 0, 0);
+  return c;
+}
+function catMats() {
+  const M2 = (name, o) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...o }); m.name = name; MALL.mats[name] = m; return m; };
+  MALL.mats = {};
+  M2('cat_stone', { map: catTex('plaster_peel_color.jpg'), normalMap: catTex('plaster_peel_normal.jpg', 1, false), color: 0x7d7062, roughness: 0.95 });
+  M2('cat_brick', { map: catTex('concrete_color.jpg'), normalMap: catTex('concrete_normal.jpg', 1, false), color: 0x6c5f52, roughness: 0.95 });
+  M2('cat_floor', { map: catTex('tiles_broken_color.jpg'), normalMap: catTex('tiles_broken_normal.jpg', 1, false), color: 0x5e5448, roughness: 0.85 });
+  M2('cat_ceil', { map: catTex('concrete_color.jpg'), normalMap: catTex('concrete_normal.jpg', 1, false), color: 0x3a332c, roughness: 1 });
+  const bw = catBoneWall(LOW ? 512 : 1024), bt = bkTex(bw);
+  M2('cat_bones', { map: bt, normalMap: bkTex(bkNormal(bw, 3), false), roughness: 0.8 });
+  M2('cat_coffin', { map: catTex('planks_color.jpg'), normalMap: catTex('planks_normal.jpg', 1, false), color: 0x4a3426, roughness: 0.8 });
+  M2('cat_tomb', { map: catTex('concrete_color.jpg'), normalMap: catTex('concrete_normal.jpg', 1, false), color: 0x8a8378, roughness: 0.9 });
+  M2('cat_shroud', { map: catTex('fabric_bodybag.jpg'), color: 0xb8ad98, roughness: 1 });
+  M2('cat_iron', { map: catTex('rust_color.jpg'), normalMap: catTex('rust_normal.jpg', 1, false), roughness: 0.6, metalness: 0.7, color: 0x8a7060 });
+  M2('cat_altar', { map: catTex('redpaint_color.jpg'), normalMap: catTex('redpaint_normal.jpg', 1, false), color: 0x5a1010, roughness: 0.7 });
+  M2('cat_moon', { color: 0x000000, emissive: 0x8fa8d8, emissiveIntensity: 1.4 });
+  for (const d of ['blood_splat', 'blood_smear', 'blood_hand', 'blood_drip', 'graffiti_noexit', 'graffiti_sees', 'graffiti_help', 'graffiti_look']) {
+    const t = texLoader.load('tex/decal_' + d + '.png'); t.colorSpace = THREE.SRGBColorSpace;
+    const m = M2('dec_' + d, { map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.5 });
+    if (/^graffiti/.test(d)) { m.emissive = new THREE.Color(0x5a0000); m.emissiveMap = t; m.emissiveIntensity = 0.5; }
+  }
+}
+// ---- the plan
+function catPlan() {
+  const r = mrng(7, 13, 7);
+  const open = Array.from({ length: CAH }, () => new Array(CAW).fill(false));
+  // maze over the odd cells
+  const seen = new Set(), stack = [[1, 1]]; open[1][1] = true; seen.add('1,1');
+  while (stack.length) {
+    const [i, j] = stack[stack.length - 1];
+    const nb = [[2, 0], [-2, 0], [0, 2], [0, -2]].map(([a, b]) => [i + a, j + b]).filter(([a, b]) => a > 0 && b > 0 && a < CAW - 1 && b < CAH - 1 && !seen.has(a + ',' + b));
+    if (!nb.length) { stack.pop(); continue; }
+    const [a, b] = nb[Math.floor(r() * nb.length)];
+    open[(j + b) / 2][(i + a) / 2] = true; open[b][a] = true; seen.add(a + ',' + b); stack.push([a, b]);
+  }
+  // knock a few loops through so there's always another way round
+  for (let j = 1; j < CAH - 1; j++) for (let i = 1; i < CAW - 1; i++)
+    if (!open[j][i] && ((i % 2 === 1 && j % 2 === 0) || (i % 2 === 0 && j % 2 === 1)) && r() < 0.11) open[j][i] = true;
+  const room = Array.from({ length: CAH }, () => new Array(CAW).fill(-1));
+  CAT_ROOMS.forEach((rm, k) => { const [i0, j0, i1, j1] = rm.r; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { open[j][i] = true; room[j][i] = k; } });
+  // the gate's passage through the south wall
+  open[CAH - 1][CAT_EXIT_I] = true; room[CAH - 1][CAT_EXIT_I] = CAT_ROOMS.findIndex(x => x.type === 'gatehouse');
+  return { open, room, r };
+}
+function catLayout() {
+  const { open, room, r } = catPlan(), C = CAC;
+  const regions = [{ type: 'rock' }, { type: 'tunnel' }], grid = [Array.from({ length: CAH }, () => new Array(CAW).fill(0))];
+  CAT_ROOMS.forEach(rm => { rm.rid = regions.length; regions.push({ type: rm.type, room: true }); });
+  const navBlock = [], walls = [], doors = [], lamps = [], deco = [];
+  for (let j = 0; j < CAH; j++) for (let i = 0; i < CAW; i++) {
+    if (!open[j][i]) { navBlock.push([0, i, j]); continue; }
+    grid[0][j][i] = room[j][i] >= 0 ? CAT_ROOMS[room[j][i]].rid : 1;
+  }
+  const isOpen = (i, j) => i >= 0 && j >= 0 && i < CAW && j < CAH && open[j][i];
+  // every chamber entrance is a doorway (passages only ever meet a chamber head-on)
+  for (let j = 0; j < CAH; j++) for (let i = 0; i < CAW; i++) for (const [di, dj] of [[1, 0], [0, 1]]) {
+    const i2 = i + di, j2 = j + dj; if (!isOpen(i, j) || !isOpen(i2, j2)) continue;
+    if (grid[0][j][i] !== grid[0][j2][i2]) { doors.push([0, i, j, i2, j2]); deco.push(['arch', i, j, i2, j2]); }
+  }
+  // thin walls on every edge between an open cell and rock (thin, so they block sight like the hospital's walls)
+  const T = CAT_T;
+  for (let j = 0; j < CAH; j++) for (let i = 0; i < CAW; i++) {
+    if (!open[j][i]) continue;
+    const x0 = i * C, z0 = j * C, x1 = x0 + C, z1 = z0 + C;
+    if (!isOpen(i, j - 1)) walls.push([x0 - T, z0 - T, x1 + T, z0 + T, 0, CAFH]);
+    if (!isOpen(i, j + 1) && !(i === CAT_EXIT_I && j === CAH - 1)) walls.push([x0 - T, z1 - T, x1 + T, z1 + T, 0, CAFH]);
+    if (!isOpen(i - 1, j)) walls.push([x0 - T, z0 - T, x0 + T, z1 + T, 0, CAFH]);
+    if (!isOpen(i + 1, j)) walls.push([x1 - T, z0 - T, x1 + T, z1 + T, 0, CAFH]);
+  }
+  // doorway arches: two stone jambs (narrower than the passage) and a lintel overhead
+  for (const [, i, j, i2, j2] of deco) {
+    if (i2 !== i) { const x = i2 * C, z = j * C; walls.push([x - 0.25, z, x + 0.25, z + 0.38, 0, CAFH], [x - 0.25, z + C - 0.38, x + 0.25, z + C, 0, CAFH]); }
+    else { const z = j2 * C, x = i * C; walls.push([x, z - 0.25, x + 0.38, z + 0.25, 0, CAFH], [x + C - 0.38, z - 0.25, x + C, z + 0.25, 0, CAFH]); }
+  }
+  // the exit passage beyond the gate: walls down to the stairs and the night outside
+  const ex0 = CAT_EXIT_I * C, ez = CAH * C;
+  walls.push([ex0 - T, ez - C, ex0 + T, ez + 9, 0, CAFH], [ex0 + C - T, ez - C, ex0 + C + T, ez + 9, 0, CAFH], [ex0 - T, ez + 9 - T, ex0 + C + T, ez + 9 + T, 0, CAFH]);
+  // furniture: coffins and sarcophagi along the walls of the crypt and the tomb, shrouded bodies, the chapel altar and pillars
+  const props = [], solid = (x0, z0, x1, z1, h) => walls.push([x0, z0, x1, z1, 0, h]);
+  for (const rm of CAT_ROOMS) {
+    const [i0, j0, i1, j1] = rm.r, X0 = i0 * C, Z0 = j0 * C, X1 = (i1 + 1) * C, Z1 = (j1 + 1) * C;
+    const alongN = (x, kind) => { props.push([kind, x - 1.05, Z0 + 0.35, x + 1.05, Z0 + 1.2]); };
+    const alongS = (x, kind) => { props.push([kind, x - 1.05, Z1 - 1.2, x + 1.05, Z1 - 0.35]); };
+    if (rm.type === 'crypt' || rm.type === 'tomb' || rm.type === 'charnel') {
+      for (let x = X0 + 2.2; x < X1 - 2; x += 3.2) {
+        const doorN = deco.some(([, a, b, a2, b2]) => (b === j0 - 1 || b2 === j0 - 1) && Math.abs((Math.max(a, a2) + 0.5) * C - x) < 2.6 && Math.min(b, b2) < j0);
+        const doorS = deco.some(([, a, b, a2, b2]) => Math.max(b, b2) > j1 && Math.abs((Math.max(a, a2) + 0.5) * C - x) < 2.6);
+        const kind = rm.type === 'tomb' ? 'body' : rm.type === 'crypt' ? 'coffin' : (r() < 0.5 ? 'body' : 'tomb');
+        if (!doorN && r() < 0.85) alongN(x, kind);
+        if (!doorS && r() < 0.85) alongS(x, rm.type === 'crypt' ? 'tomb' : kind);
+      }
+    }
+    if (rm.type === 'chapel') {
+      const cx = (X0 + X1) / 2;
+      props.push(['altar', cx - 1.3, Z0 + 0.6, cx + 1.3, Z0 + 1.6]);
+      for (let x = X0 + C; x < X1 - 0.1; x += C) for (const z of [Z0 + C * 2, Z1 - C * 2]) props.push(['pillar', x - 0.35, z - 0.35, x + 0.35, z + 0.35]);
+    }
+  }
+  for (const [kind, x0, z0, x1, z1] of props) solid(x0, z0, x1, z1, kind === 'pillar' ? CAFH : kind === 'altar' ? 1.05 : kind === 'body' ? 0.55 : 0.85);
+  // candles: clusters in the chambers (mostly lit) and along the tunnels (mostly dead)
+  const cand = [];
+  for (let j = 0; j < CAH; j++) for (let i = 0; i < CAW; i++) {
+    if (!open[j][i]) continue;
+    const inRoom = room[j][i] >= 0;
+    if (r() > (inRoom ? 0.28 : 0.09)) continue;
+    // against a wall: pick a side that is rock
+    const sides = [[0, -1], [0, 1], [-1, 0], [1, 0]].filter(([a, b]) => !isOpen(i + a, j + b));
+    if (!sides.length && !inRoom) continue;
+    const [a, b] = sides.length ? sides[Math.floor(r() * sides.length)] : [0, 0];
+    const x = (i + 0.5 + a * 0.4) * C, z = (j + 0.5 + b * 0.4) * C;
+    const lit = r() < (inRoom ? 0.62 : 0.3);
+    cand.push([x, z, lit]); lamps.push([(i + 0.5 + a * 0.15) * C, 0.55, (j + 0.5 + b * 0.15) * C, lit ? (r() < 0.12 ? 'flicker' : 'on') : 'off', 0, 1.25]);
+  }
+  for (const [, x0, z0, x1, z1] of props.filter(p => p[0] === 'altar')) { const cx = (x0 + x1) / 2; for (const dx of [-0.9, 0, 0.9]) { cand.push([cx + dx, z0 + 0.5, true, 1.05]); } lamps.push([cx, 1.6, z0 + 0.5, 'on', 0, 1.6]); }
+  CAT.props = props; CAT.cand = cand; CAT.deco = deco; CAT.open = open; CAT.room = room;
+  // items: a relic in a niche of four chambers; batteries and notes wherever
+  const roomCells = k => { const out = []; const [i0, j0, i1, j1] = CAT_ROOMS[k].r; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) out.push([i, j]); return out; };
+  const clearSpot = (x, z) => !props.some(([, x0, z0, x1, z1]) => x > x0 - 0.6 && x < x1 + 0.6 && z > z0 - 0.6 && z < z1 + 0.6);
+  const keycards = CAT_RELICS.map(([label, type, nth]) => {
+    const k = CAT_ROOMS.map((rm, q) => rm.type === type ? q : -1).filter(q => q >= 0)[nth];
+    const cells = roomCells(k); let best = cells[Math.floor(cells.length / 2)];
+    for (let t = 0; t < 30; t++) { const c = cells[Math.floor(r() * cells.length)]; if (clearSpot((c[0] + 0.5) * C, (c[1] + 0.5) * C)) { best = c; break; } }
+    return [(best[0] + 0.5) * C, 1.0, (best[1] + 0.5) * C, label];
+  });
+  const free = () => { for (let t = 0; ; t++) { const i = 1 + Math.floor(r() * (CAW - 2)), j = 1 + Math.floor(r() * (CAH - 2)); if (!open[j][i]) continue; const x = (i + 0.5 + (r() - 0.5) * 0.5) * C, z = (j + 0.5 + (r() - 0.5) * 0.5) * C; if (clearSpot(x, z) || t > 200) return [x, 0, z]; } };
+  const batteries = Array.from({ length: 7 }, free), notes = CAT_NOTES.map(t => [...free(), t]);
+  const crypt = CAT_ROOMS[0].r, charnel = CAT_ROOMS.find(x => x.type === 'charnel').r;
+  return {
+    level: 7, W: CAW, H: CAH, C, FH: CAFH, NF: 1, grid, regions, doors, walls, holes: {}, ramps: [], stairLinks: [], navBlock, lamps, rims: [],
+    exitBlock: [[ex0, ez - 0.2, ex0 + C, ez + 0.1, 0, CACEIL]], items: { keycards, batteries, notes },
+    spawn: [(crypt[0] + 1.5) * C, 0, (crypt[1] + 1.5) * C], spawnYaw: Math.PI, titleYaw: 0, titlePitch: -0.05, monsterSpawn: [(charnel[0] + 2.5) * C, 0, (charnel[1] + 3.5) * C],
+    exitZone: [ex0, ez, ex0 + C, ez + 4], exitAt: [ex0 + C / 2, ez, 0], exitName: 'The iron gate', floorNames: ['The Catacombs'], outsideY: 0,
+    lampColor: 0xff8a3a, lampRange: 8, lampPower: 0.22,
+  };
+}
+// ---- building it
+function catMesh() {
+  const G = new MallGeo(), C = CAC, { open, room } = CAT, T = CAT_T;
+  const isOpen = (i, j) => i >= 0 && j >= 0 && i < CAW && j < CAH && open[j][i];
+  const wallMat = (i, j) => { const k = room[j][i]; if (k < 0) return 'cat_stone'; const t = CAT_ROOMS[k].type; return t === 'ossuary' || t === 'chapel' || t === 'charnel' ? 'cat_bones' : t === 'tomb' || t === 'crypt' ? 'cat_brick' : 'cat_stone'; };
+  const shade = (i, j) => 0.6 + (mhash(i, j, 5) / 4294967296) * 0.4;
+  for (let j = 0; j < CAH; j++) for (let i = 0; i < CAW; i++) {
+    if (!open[j][i]) continue;
+    const x0 = i * C, z0 = j * C, x1 = x0 + C, z1 = z0 + C, m = wallMat(i, j), ts = m === 'cat_bones' ? 1.8 : 2.4, col = shade(i, j);
+    G.hz('cat_floor', x0, z0, x1, z1, 0, 2, true, col * 0.85);
+    G.hz('cat_ceil', x0, z0, x1, z1, CACEIL, 2.5, false, 0.7);
+    const exitCell = i === CAT_EXIT_I && j === CAH - 1;
+    if (!isOpen(i, j - 1)) G.vt(m, 'z', z0 + T, x0 - T, x1 + T, 0, CACEIL, 1, ts, col);
+    if (!isOpen(i, j + 1) && !exitCell) G.vt(m, 'z', z1 - T, x0 - T, x1 + T, 0, CACEIL, -1, ts, col);
+    if (!isOpen(i - 1, j)) G.vt(m, 'x', x0 + T, z0 - T, z1 + T, 0, CACEIL, 1, ts, col);
+    if (!isOpen(i + 1, j)) G.vt(m, 'x', x1 - T, z0 - T, z1 + T, 0, CACEIL, -1, ts, col);
+    // a low dark band where the walls meet the floor: years of damp
+    if (!isOpen(i, j - 1)) G.vt('cat_ceil', 'z', z0 + T + 0.005, x0, x1, 0, 0.22, 1, 2, 0.5);
+    if (!isOpen(i, j + 1) && !exitCell) G.vt('cat_ceil', 'z', z1 - T - 0.005, x0, x1, 0, 0.22, -1, 2, 0.5);
+  }
+  // arches over the doorways
+  for (const [, i, j, i2, j2] of CAT.deco) {
+    if (i2 !== i) { const x = i2 * C, z = j * C; G.box('cat_brick', x - 0.25, z, x + 0.25, z + 0.38, 0, CACEIL, 1.5, 0.7); G.box('cat_brick', x - 0.25, z + C - 0.38, x + 0.25, z + C, 0, CACEIL, 1.5, 0.7); G.box('cat_brick', x - 0.25, z, x + 0.25, z + C, 2.55, CACEIL, 1.5, 0.6); }
+    else { const z = j2 * C, x = i * C; G.box('cat_brick', x, z - 0.25, x + 0.38, z + 0.25, 0, CACEIL, 1.5, 0.7); G.box('cat_brick', x + C - 0.38, z - 0.25, x + C, z + 0.25, 0, CACEIL, 1.5, 0.7); G.box('cat_brick', x, z - 0.25, x + C, z + 0.25, 2.55, CACEIL, 1.5, 0.6); }
+  }
+  // furniture
+  for (const [kind, x0, z0, x1, z1] of CAT.props) {
+    if (kind === 'coffin') { G.box('cat_coffin', x0, z0, x1, z1, 0, 0.62, 1, 0.8); G.box('cat_coffin', x0 - 0.04, z0 - 0.04, x1 + 0.04, z1 + 0.04, 0.62, 0.74, 1, 0.6); }
+    else if (kind === 'tomb') { G.box('cat_tomb', x0, z0, x1, z1, 0, 0.85, 1.2, 0.75); G.box('cat_tomb', x0 - 0.08, z0 - 0.08, x1 + 0.08, z1 + 0.08, 0.85, 0.95, 1.2, 0.6); }
+    else if (kind === 'body') { G.box('cat_tomb', x0, z0, x1, z1, 0, 0.42, 1.2, 0.6); G.box('cat_shroud', x0 + 0.15, z0 + 0.12, x1 - 0.15, z1 - 0.12, 0.42, 0.6, 0.8, 0.9); G.box('cat_shroud', (x1 - 0.6), z0 + 0.2, x1 - 0.2, z1 - 0.2, 0.6, 0.72, 0.5, 0.9); }
+    else if (kind === 'altar') { G.box('cat_tomb', x0, z0, x1, z1, 0, 1.0, 1.2, 0.8); G.box('cat_altar', x0 + 0.05, z0 - 0.02, x1 - 0.05, z1 + 0.02, 0.6, 1.02, 1, 1); }
+    else if (kind === 'pillar') G.box('cat_bones', x0, z0, x1, z1, 0, CACEIL, 1.2, 0.8);
+  }
+  // blood and graffiti: deterministic scatter on floors and walls
+  const r = mrng(9, 9, 77), decals = ['dec_blood_splat', 'dec_blood_smear', 'dec_blood_hand', 'dec_blood_drip', 'dec_graffiti_noexit', 'dec_graffiti_sees', 'dec_graffiti_help', 'dec_graffiti_look'];
+  for (let j = 0; j < CAH; j++) for (let i = 0; i < CAW; i++) {
+    if (!open[j][i]) continue;
+    const x0 = i * C, z0 = j * C;
+    if (r() < 0.16) { const s = 0.9 + r() * 1.3, cx = x0 + 0.5 + r() * 2, cz = z0 + 0.5 + r() * 2; G.quad(r() < 0.6 ? 'dec_blood_splat' : 'dec_blood_smear', [[cx - s / 2, 0.012, cz + s / 2], [cx + s / 2, 0.012, cz + s / 2], [cx + s / 2, 0.012, cz - s / 2], [cx - s / 2, 0.012, cz - s / 2]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], 1); }
+    if (r() < 0.2) {
+      const sides = [];
+      if (!isOpen(i, j - 1)) sides.push(['z', z0 + T + 0.015, 1]);
+      if (!isOpen(i, j + 1) && !(i === CAT_EXIT_I && j === CAH - 1)) sides.push(['z', z0 + C - T - 0.015, -1]);
+      if (!isOpen(i - 1, j)) sides.push(['x', x0 + T + 0.015, 1]);
+      if (!isOpen(i + 1, j)) sides.push(['x', x0 + C - T - 0.015, -1]);
+      if (sides.length) {
+        const [axis, at, sg] = sides[Math.floor(r() * sides.length)], m = decals[2 + Math.floor(r() * 6)], wide = /graffiti/.test(m), w = wide ? 2.2 : 1.1, h = wide ? 1.1 : (m === 'dec_blood_drip' ? 1.6 : 1.1);
+        const c = (axis === 'z' ? x0 : z0) + 1.5, y = wide ? 1.0 + r() * 0.6 : m === 'dec_blood_drip' ? 1.1 : 0.7 + r() * 0.8;
+        G.vt(m, axis, at, c - w / 2, c + w / 2, y, y + h, sg, 1, 1, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+      }
+    }
+  }
+  // beyond the gate: steps up into moonlight
+  const ex0 = CAT_EXIT_I * C, ez = CAH * C;
+  G.hz('cat_floor', ex0, ez, ex0 + C, ez + 9, 0, 2, true, 0.7); G.hz('cat_ceil', ex0, ez, ex0 + C, ez + 6, CACEIL, 2.5, false, 0.6);
+  G.vt('cat_stone', 'x', ex0 + T, ez - C, ez + 9, 0, CACEIL + 3, 1, 2.4, 0.7); G.vt('cat_stone', 'x', ex0 + C - T, ez - C, ez + 9, 0, CACEIL + 3, -1, 2.4, 0.7);
+  for (let k = 0; k < 8; k++) G.box('cat_tomb', ex0, ez + 3 + k * 0.7, ex0 + C, ez + 3.7 + k * 0.7, 0, 0.2 + k * 0.38, 1.2, 0.7);
+  G.vt('cat_moon', 'z', ez + 8.9, ex0, ex0 + C, 0, 6.5, -1, 3);
+  const g = G.group();
+  g.traverse(o => { if (o.isMesh) { const dec = /^dec_/.test(o.material.name); o.receiveShadow = !dec; o.castShadow = !dec && o.material.name !== 'cat_ceil'; if (dec) o.renderOrder = 2; if (LOW) o.material = lowMat(o.material); else if (MED) o.material = medMat(o.material); o.material.vertexColors = true; if (dec && (LOW || MED)) { o.material.polygonOffset = true; o.material.polygonOffsetFactor = -2; o.material.depthWrite = false; } if (o.material.map) o.material.map.anisotropy = HIGH ? 8 : 4; } });
+  return g;
+}
+// candles: instanced wax sticks and little additive flames that sway
+function catCandles() {
+  const n = CAT.cand.length * 3, wax = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.028, 0.032, 1, 8), new THREE.MeshStandardMaterial({ color: 0xe8dcc0, roughness: 0.6, emissive: 0x2a1404, emissiveIntensity: 0.6 }), n);
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xffb050, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const flameGeo = new THREE.SphereGeometry(0.022, 8, 6).scale(1, 2.4, 1);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(); let k = 0;
+  const rr = mrng(3, 5, 8);
+  for (const [x, z, lit, base = 0] of CAT.cand) for (let c = 0; c < 3; c++) {
+    const h = 0.12 + rr() * 0.28, px = x + (rr() - 0.5) * 0.3, pz = z + (rr() - 0.5) * 0.3;
+    m4.compose(new THREE.Vector3(px, base + h / 2, pz), q, s.set(1, h, 1)); wax.setMatrixAt(k++, m4);
+    if (lit) { const f = new THREE.Mesh(flameGeo, flameMat); f.position.set(px, base + h + 0.035, pz); f.userData.ph = rr() * 10; scene.add(f); CAT.flames.push(f); }
+  }
+  wax.count = k; wax.castShadow = false; scene.add(wax);
+}
+// the iron gate: a portcullis that grinds up when the relics are in
+function catGate() {
+  const g = new THREE.Group(), C = CAC, ex0 = CAT_EXIT_I * C, ez = CAH * C, mat = MALL.mats.cat_iron.clone(); mat.vertexColors = false;
+  for (let k = 0; k <= 7; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.06, CACEIL, 0.06), mat); b.position.set(ex0 + 0.15 + k * (C - 0.3) / 7, CACEIL / 2, ez); g.add(b); }
+  for (const y of [0.3, 1.4, 2.5]) { const b = new THREE.Mesh(new THREE.BoxGeometry(C, 0.08, 0.08), mat); b.position.set(ex0 + C / 2, y, ez); g.add(b); }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  scene.add(g); CAT.gate = g;
+  const moon = new THREE.PointLight(0x8fa8ff, LOW ? 6 : 14, 14, 1.6); moon.position.set(ex0 + C / 2, 3.5, ez + 7); scene.add(moon);
+}
+function catSetup() {
+  Object.assign(regionNames, { tunnel: 'Tunnels', crypt: 'The Crypt', ossuary: 'Ossuary', chapel: 'Bone Chapel', charnel: 'Charnel House', tomb: 'The Tomb', gatehouse: 'Gatehouse', reliquary: 'Reliquary' });
+  catMats();
+  scene.background = new THREE.Color(0x010101); scene.fog = new THREE.FogExp2(0x030201, LOW ? 0.085 : 0.07);
+  ambient.color.set(0x2a1c12); ambient.intensity = 0.16; hemi.color.set(0x3a2a20); hemi.groundColor.set(0x060403); hemi.intensity = 0.12;
+  renderer.toneMappingExposure = 1.05;
+  L = catLayout();
+  scene.add(catMesh());
+  catCandles(); catGate();
+  const th = document.querySelector('#tablet .th span'); if (th) th.textContent = 'TRACKER';
+}
+// the Sexton: the patient, ashen-skinned, in a black burial shroud, with eyes like white coals
+function catMonsterSetup() {
+  monster.scale.setScalar(1.12); phantom.scale.setScalar(1.12);
+  monster.traverse(o => { if (!o.isMesh) return; const m = o.material;
+    if (m.name === 'monster_skin') m.color.set(0x8a8276);
+    if (m.name === 'monster_gown') { m.color.set(0x1e1a18); }
+    if (m.name === 'monster_eye') { m.color.set(0x000000); m.emissive.set(0xe8f0ff); m.emissiveIntensity = 3.2; m.userData.e0 = 3.2; } });
+  monsterEyeLight.color.set(0xcfe0ff); monsterEyeLight.distance = 5;
+}
+// sound: water dripping in the dark, a choir somewhere above, the church bell
+function catChant() {
+  if (!AC) return;
+  const at = player.pos.clone().add(new THREE.Vector3(rand(-30, 30), 4, rand(-30, 30)));
+  const pn = AC.createPanner(); pn.panningModel = 'HRTF'; pn.refDistance = 6; pn.rolloffFactor = 0.6; pn.positionX.value = at.x; pn.positionY.value = at.y; pn.positionZ.value = at.z;
+  const g = AC.createGain(), t = AC.currentTime, dur = rand(9, 14); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 3); g.gain.setValueAtTime(0.06, t + dur - 3); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 650; bp.Q.value = 2.5;
+  bp.frequency.setValueAtTime(550, t); bp.frequency.linearRampToValueAtTime(900, t + dur / 2); bp.frequency.linearRampToValueAtTime(500, t + dur);
+  bp.connect(g).connect(pn).connect(master);
+  const root = [98, 103.8, 92.5][Math.floor(Math.random() * 3)];
+  for (const m of [1, 1.19, 1.5, 0.5, 2.0]) for (const det of [-3, 4]) {
+    const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.value = root * m; o.detune.value = det + rand(-4, 4);
+    o.frequency.setValueAtTime(root * m, t + dur * 0.5); o.frequency.linearRampToValueAtTime(root * m * 0.944, t + dur * 0.55);   // the chord sinks a semitone halfway
+    o.connect(bp); o.start(t); o.stop(t + dur + 0.1);
+  }
+}
+function catBell() {
+  if (!AC) return;
+  for (const [f, v, d] of [[110, 0.16, 6], [220.6, 0.08, 4], [263, 0.05, 3.5], [331, 0.04, 2.6], [550, 0.02, 1.6]]) {
+    const o = AC.createOscillator(); o.frequency.value = f; const g = AC.createGain(), t = AC.currentTime;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; o.connect(lp).connect(g).connect(master); o.start(t); o.stop(t + d + 0.1);
+  }
+}
+function catReset() { CAT.gateK = 0; CAT.chantT = 25; CAT.bellT = 60; if (CAT.gate) CAT.gate.position.y = 0; }
+function catUpdate(dt, t) {
+  for (const f of CAT.flames) { const k = 1 + Math.sin(t * 9 + f.userData.ph) * 0.15 + Math.sin(t * 23 + f.userData.ph * 3) * 0.08; f.scale.set(1, k, 1); f.visible = forceDark <= 0 && !(monsterNear < 7 && Math.random() < 0.3); }
+  if (CAT.gate) { CAT.gateK += ((exitOpen ? 1 : 0) - CAT.gateK) * Math.min(1, dt * 0.6); CAT.gate.position.y = CAT.gateK * (CACEIL - 0.25); }
+  if (!started || !player.alive) return;
+  CAT.dripT -= dt;
+  if (CAT.dripT <= 0) { CAT.dripT = rand(0.6, 2.4); const p = player.pos.clone().add(new THREE.Vector3(rand(-8, 8), 2.5, rand(-8, 8))); burst({ freq: rand(2400, 4200), q: 18, dur: 0.07, vol: 0.09, at: p }); }
+  CAT.chantT -= dt; if (CAT.chantT <= 0) { CAT.chantT = rand(40, 80); catChant(); }
+  CAT.bellT -= dt; if (CAT.bellT <= 0) { CAT.bellT = rand(70, 130); catBell(); setTimeout(catBell, 4200); flickerT = Math.max(flickerT, 0.6); }
+}
+
 // ------------------------------------------------------------------ items
 const items = [];
 // item textures load through the same URL modifier, so High gets the 2K versions in tex_hd/
@@ -3804,12 +4220,26 @@ function cardTexture(color) {
   img.src = window.__vfsURL ? window.__vfsURL(kp) : kp;
   return t;
 }
+// a saint's relic: a small skull on a gilded reliquary, glowing faintly
+function relicMesh(color) {
+  const g = new THREE.Group();
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd9ad55, metalness: 0.9, roughness: 0.3, emissive: color, emissiveIntensity: 0.35 });
+  const bone = new THREE.MeshStandardMaterial({ color: 0xe6dcc4, roughness: 0.6, emissive: color, emissiveIntensity: 0.15 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.12), gold); base.position.y = -0.07;
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 10), bone); skull.scale.set(0.9, 1, 1.1); skull.position.y = 0.0;
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 0.06), bone); jaw.position.set(0, -0.04, 0.02);
+  const socket = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), socket); e.position.set(s * 0.022, 0.005, 0.055); g.add(e); }
+  const crown = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 6, 16), gold); crown.rotation.x = Math.PI / 2; crown.position.y = 0.045;
+  g.add(base, skull, jaw, crown); g.scale.setScalar(1.5);
+  return g;
+}
 function buildItems() {
   const cardMat = c => { const t = cardTexture(c); return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.35 }); };
-  const cardColors = [0xff3b2f, 0x3fb7ff, 0xffd23a];
+  const cardColors = [0xff3b2f, 0x3fb7ff, 0xffd23a, 0xb070ff];
   L.items.keycards.forEach(([x, y, z, label], k) => {
     const g = new THREE.Group();
-    const m = LEVEL === 2 ? brassKey(cardColors[k]) : new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.012), cardMat(cardColors[k]));
+    const m = LEVEL === 7 ? relicMesh(cardColors[k]) : LEVEL === 2 ? brassKey(cardColors[k]) : new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.012), cardMat(cardColors[k]));
     const l = new THREE.PointLight(cardColors[k], 1.2, 3.5, 2);
     g.add(m, l); g.position.set(x, y, z); scene.add(g);
     items.push({ kind: 'card', label, obj: g, mesh: m, base: y });
@@ -3847,6 +4277,7 @@ function updateLamps(t) {
     p.position.set(e.l.x, e.l.ly ?? e.l.y - 0.15, e.l.z);
     let I = 7 * (L.lampPower ?? 1);
     if (e.l.flicker) { const s = Math.sin(t * 13 + e.l.phase) + Math.sin(t * 31 + e.l.phase * 2); I = s > 0.9 ? 0.2 : (Math.random() < 0.05 ? 0 : 5); }
+    else if (LEVEL === 7) I *= 0.82 + Math.sin(t * 9 + e.l.phase) * 0.1 + Math.sin(t * 23 + e.l.phase) * 0.05 + Math.random() * 0.06;   // candle flame
     if (monsterNear < 10) I *= Math.random() < 0.3 ? 0.1 : 1;   // lights stutter when it's close
     if (forceDark > 0) I = 0; else if (flickerT > 0 && Math.random() < 0.5) I *= 0.05;
     p.intensity = I;
@@ -3982,6 +4413,7 @@ function heartbeat() {
 function ambientEvent() {
   if (!AC) return;
   const p = player.pos.clone().add(new THREE.Vector3(rand(-14, 14), rand(-1, 2), rand(-14, 14)));
+  if (Math.random() < 0.38) { ambientEventDread(); return; }
   const r = Math.random();
   if (r < 0.3) burst({ freq: 120, q: 2, dur: 0.7, vol: 0.5, at: p, pitchDrop: 0.6 });                // distant bang
   else if (r < 0.6) { for (let k = 0; k < 3; k++) setTimeout(() => burst({ freq: 1500, q: 12, dur: 0.25, vol: 0.12, at: p }), k * 140); } // creak
@@ -4001,7 +4433,7 @@ function onMetal(p) {
   return METAL_ROOMS.has(t) || (t === 'corridor' && f === 0 && LEVEL === 1);
 }
 // hiding: crouch inside any room (not a corridor or stairwell) and it loses track of you
-const OPEN_AREAS = new Set(['corridor', 'stairs', 'hall', 'concourse', 'atrium', 'food', 'grandhall', 'gallery', 'menswear', 'cosmetics', 'shoes', 'jewelry', 'toys', 'home', 'womenswear', 'electronics']);
+const OPEN_AREAS = new Set(['tunnel', 'corridor', 'stairs', 'hall', 'concourse', 'atrium', 'food', 'grandhall', 'gallery', 'menswear', 'cosmetics', 'shoes', 'jewelry', 'toys', 'home', 'womenswear', 'electronics']);
 function regionIdAt(p) {
   if (!L) return null;
   if (WILD) return 0;
@@ -4032,6 +4464,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') { player.light = !player.light; tone(1800, 0.03, 0.08, 'square'); }
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyQ') callMonster();
+  if (e.code === 'KeyR') btmRoar();
+  if (e.code === 'KeyG') btmSeek();
   if (e.code === 'KeyT') toggleTablet();
   if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
 });
@@ -4059,13 +4493,15 @@ function startGame(fromNet = false) {
     // the host pressed Start: the browser only gives us the mouse after a click of our own
     $('pause').querySelector('h1').textContent = 'The host started'; $('pause').style.display = 'flex';
   } else lock();
-  message(MP.on ? `Find the ${numWord(cardsNeeded())} ${LV.items} together. Get out. (${Net.players().length} in ${LEVEL === 6 ? 'the Backrooms' : LEVEL === 5 ? 'the woods' : 'the building'})` : `Find the ${numWord(cardsNeeded())} ${LV.items}. ${LV.out}`, 4);
+  btmEnd();
+  setTimeout(btmBegin, 0);
+  message(MP.on ? `Find the ${numWord(cardsNeeded())} ${LV.items} together. Get out. (${Net.players().length} in ${LEVEL === 7 ? 'the catacombs' : LEVEL === 6 ? 'the Backrooms' : LEVEL === 5 ? 'the woods' : 'the building'})` : `Find the ${numWord(cardsNeeded())} ${LV.items}. ${LV.out}`, 4);
 }
 $('go').addEventListener('click', () => { initAudio(); showPanel('pLevels'); });
 // the level that is loaded starts at once; the other reloads the page with ?level=n
 function goLevel(n) {
   if (n === LEVEL) { MP.on = false; startGame(); return; }
-  const u = new URL(location.href); u.searchParams.set('level', n); u.searchParams.set('pick', '1'); location.href = u.href;
+  const u = new URL(location.href); u.searchParams.set('level', n); u.searchParams.set('pick', '1'); u.searchParams.set('mode', BTM.mode); location.href = u.href;
 }
 $('lvl1').addEventListener('click', () => goLevel(1));
 $('lvl2').addEventListener('click', () => goLevel(2));
@@ -4073,6 +4509,7 @@ $('lvl3').addEventListener('click', () => goLevel(3));
 $('lvl4').addEventListener('click', () => goLevel(4));
 $('lvl5').addEventListener('click', () => goLevel(5));
 $('lvl6').addEventListener('click', () => goLevel(6));
+$('lvl7').addEventListener('click', () => goLevel(7));
 $('resume').addEventListener('click', () => { initAudio(); if (AC.state === 'suspended') AC.resume(); lock(); $('pause').style.display = 'none'; $('pause').querySelector('h1').textContent = 'Paused'; });
 // menu and pause card: which level is loaded, and how this run is going
 { const nm = document.querySelector('#lvl' + LEVEL + ' b')?.textContent || LV.place, num = String(LEVEL).padStart(2, '0');
@@ -4085,7 +4522,7 @@ new MutationObserver(() => { if ($('pause').style.display === 'flex') fillPause(
 $('pRestart').addEventListener('click', () => {
   if (MP.on) return;
   if (AC) { growl?.chase?.g.gain.setTargetAtTime(0, AC.currentTime, 0.05); growl?.hunt?.g.gain.setTargetAtTime(0, AC.currentTime, 0.05); musicBus?.gain.setTargetAtTime(0, AC.currentTime, 0.05); }
-  resetGame(); initAudio(); if (AC.state === 'suspended') AC.resume(); $('pause').style.display = 'none'; lock(); message('Again.', 2);
+  resetGame(); initAudio(); if (AC.state === 'suspended') AC.resume(); $('pause').style.display = 'none'; lock(); message('Again.', 2); btmBegin();
 });
 $('quit').addEventListener('click', () => toMenu());
 renderer.domElement.addEventListener('click', () => { if (started && !locked && player.alive && !reading) lock(); });
@@ -4102,6 +4539,7 @@ function closeNote() { reading = false; $('note').style.display = 'none'; if (st
 let lookItem = null, nearExit = false;
 function interact() {
   if (reading) { closeNote(); return; }
+  if (BTM.me) return;
   if (lookItem) {
     const it = lookItem; it.taken = true; it.obj.visible = false;
     if (LEVEL === 3) MALL.taken.add(it.gid);
@@ -4110,7 +4548,7 @@ function interact() {
     if (it.kind === 'card') { player.cards = LEVEL === 3 ? [...MALL.taken].filter(g => g[0] === 'f').length : cardsTaken(); message(`${it.label}${it.button ? ' pressed' : ''} (${player.cards}/${cardsNeeded()})`); if (LEVEL === 3 && player.cards >= 5) mallSpawnExit(); tone(880, 0.15, 0.2, 'triangle', 1.5); setTimeout(() => tone(1320, 0.3, 0.15, 'triangle'), 120); noise(8);
       const at = player.pos.clone();
       setTimeout(() => {
-        if (!player.alive || !started) return;
+        if (!player.alive || !started || BTM.on) return;
         flickerT = 1.3; message('Something heard that…', 2.5);
         if (isAuth()) monsterAlert(at); else Net.send(Net.EV.ALERT, { p: [at.x, at.y, at.z] }, 'master');
       }, 1400); }
@@ -4146,7 +4584,7 @@ function updateObjectives() {
   const got = new Set(items.filter(i => i.kind === 'card' && i.taken).map(i => i.label));
   const row = (label, where) => `<div class="${got.has(label) ? 'got' : ''}">${label} — ${where}</div>`;
   const n = cardsNeeded();
-  const where = it => LEVEL === 4 ? (regionNames[(L.regions[regionIdAt(it.obj.position)] || {}).type] || 'Somewhere') + ' · ' + L.floorNames[clamp(Math.round(it.base / L.FH), 0, L.NF - 1)].toLowerCase() : LEVEL === 2 ? (regionNames[(L.regions[regionIdAt(it.obj.position)] || {}).type] || 'Somewhere') + (it.base < -0.3 ? ' (bottom of the pool)' : '')
+  const where = it => LEVEL === 7 ? (regionNames[(L.regions[regionIdAt(it.obj.position)] || {}).type] || 'Somewhere') : LEVEL === 4 ? (regionNames[(L.regions[regionIdAt(it.obj.position)] || {}).type] || 'Somewhere') + ' · ' + L.floorNames[clamp(Math.round(it.base / L.FH), 0, L.NF - 1)].toLowerCase() : LEVEL === 2 ? (regionNames[(L.regions[regionIdAt(it.obj.position)] || {}).type] || 'Somewhere') + (it.base < -0.3 ? ' (bottom of the pool)' : '')
     : L.floorNames[clamp(Math.round(it.base / L.FH), 0, L.NF - 1)];
   $('obj').innerHTML = `<div class="h">${cap(LV.items)} ${player.cards}/${n}</div>` +
     items.filter(i => i.kind === 'card').map(i => row(i.label, where(i))).join('') +
@@ -4209,6 +4647,8 @@ function updateVoice(dt) {
 // call it: a sharp two-note whistle that brings the creature straight to where you're standing
 let callCd = 0;
 function callMonster() {
+  if (BTM.me) { btmRoar(); return; }
+  if (BTM.on) return;
   if (!started || !player.alive || player.won || reading || performance.now() < callCd) return;
   callCd = performance.now() + 2500;
   tone(1750, 0.18, 0.22, 'sine', 1.08); setTimeout(() => tone(2300, 0.32, 0.22, 'sine', 0.92), 200);
@@ -4254,7 +4694,7 @@ function canSee(P) {
   const d = M.pos.distanceTo(P.pos);
   // Keep detection local: the flashlight helps, but does not reveal the player
   // from across a room or corridor.
-  const range = P.light ? 10 : 5.5;
+  const range = P.light ? 12 : 6.5;
   const range2 = P.crouch > 0.5 ? range * 0.55 : range;
   if (d > range2) return false;
   const dir = new THREE.Vector3().subVectors(P.pos, M.pos); dir.y = 0; dir.normalize();
@@ -4318,10 +4758,10 @@ function monsterBrain(dt, t) {
   // director: keep it in the player's neighbourhood
   M.director -= dt;
   if (M.director < 0 && M.state === 'wander') {
-    M.director = rand(45, 75);
+    M.director = rand(30, 55);
     const pf = floorOfY(P.pos.y);
-    if (Math.abs(M.pos.y - pf * L.FH) > 1 || d > 55) {
-      placeMonsterAwayFrom(P.pos, 28, pf);
+    if (Math.abs(M.pos.y - pf * L.FH) > 1 || d > 40) {
+      placeMonsterAwayFrom(P.pos, 20, pf);
       mfx('howl');
     }
   }
@@ -4366,7 +4806,7 @@ function monsterBrain(dt, t) {
     }
     if (M.idle <= 0) { M.state = 'wander'; M.path = null; }
   } else {
-    speed = 3.0;
+    speed = 3.3;
     if (!M.path || M.pi >= M.path.length) {
       const pf = floorOfY(P.pos.y);
       let c;
@@ -4375,7 +4815,7 @@ function monsterBrain(dt, t) {
     }
   }
   // Apply the level's speed scaling to walking and chase movement.
-  speed *= ({ 1: 1.3, 2: 1.35, 3: 2.3, 4: 1.4 })[LEVEL];
+  speed *= ({ 1: 1.3, 2: 1.35, 3: 2.3, 4: 1.4, 7: 1.4 })[LEVEL] ?? 1.3;
   if (!target && M.path && M.pi < M.path.length) {
     target = M.path[M.pi];
     if (new THREE.Vector2(target.x - M.pos.x, target.z - M.pos.z).length() < 0.35) { M.pi++; target = M.path[M.pi] || null; }
@@ -4491,6 +4931,7 @@ function monsterFollow(dt) {
 }
 function updateMonster(dt, t) {
   if (!player.alive || player.won) return;
+  if (BTM.on) { btmUpdate(dt, t); return; }
   updateHiding();
   const r = isAuth() ? (WILD ? forestBrain(dt, t) : monsterBrain(dt, t)) : monsterFollow(dt);
   MP.brain = r;
@@ -4514,6 +4955,7 @@ const DEATH_SCARE = {
   4: { key: 'jumpscare_fnatl', vol: 1,   cuts: [], kill: 5.3 },               // Marlowe's: FNATL
   5: { key: 'jumpscare_fnatl', vol: 1,   cuts: [], kill: 5.3 },               // Pale Woods: FNATL
   6: { key: 'jumpscare',       vol: 1.3, cuts: [], kill: 2.56 },               // Backrooms: the Smudge
+  7: { key: 'jumpscare_long',  vol: 1.2, cuts: SCARE_CUTS_L1, kill: 1.72 },   // Catacombs: the Sexton
 };
 const DEATH = DEATH_SCARE[LEVEL] || DEATH_SCARE[1];
 const SCARE_CUTS = DEATH.cuts;
@@ -4615,7 +5057,7 @@ function restoreAfterDeath() {
 }
 
 // ------------------------------------------------------------------ scare director (non-lethal jumpscares)
-let scareT = 50, scareState = null, flickerT = 0, forceDark = 0;
+let scareT = 25, scareState = null, flickerT = 0, forceDark = 0;
 function lookDir() { const v = new THREE.Vector3(); camera.getWorldDirection(v); v.y = 0; return v.normalize(); }
 function walkablePoint(p) { if (LEVEL === 6) return nearWalls(p.x, p.z, 0.8).size === 0; if (LEVEL === 5) return !forestClear(p.x, p.z, 0) && nearWalls(p.x, p.z, 0.8).size === 0; return nav.adj[cellOf(p)].length > 0 && Math.abs(groundHeight(p.x, p.z, p.y + 0.5) - player.pos.y) < 0.3; }
 function showPhantom(p) {
@@ -4624,9 +5066,10 @@ function showPhantom(p) {
   phantom.visible = true;
 }
 function startScare() {
-  const types = ['hall', 'behind', 'behind', 'dark'];
+  const types = ['hall', 'behind', 'behind', 'dark', 'face', 'whisper', 'whisper', 'knock', 'peripheral', 'footsteps', 'footsteps'];
   const type = types[Math.floor(Math.random() * types.length)];
   const eye = camera.position.clone(), look = lookDir();
+  if (!['hall', 'behind', 'dark'].includes(type)) return startScareDread(type, eye, look);
   if (type === 'hall') {
     for (let dd = 10; dd >= 5; dd -= 1) {
       const p = player.pos.clone().addScaledVector(look, dd);
@@ -4656,7 +5099,7 @@ function updateScares(dt) {
   if (!scareState) {
     scareT -= dt;
     if (scareT <= 0) {
-      if (M.state === 'wander' && monsterNear > 18 && player.alive && startScare()) scareT = rand(45, 90);
+      if (M.state === 'wander' && monsterNear > 18 && player.alive && !BTM.me && startScare()) scareT = rand(22, 45);
       else scareT = 6;
     }
     return;
@@ -4682,7 +5125,8 @@ function updateScares(dt) {
       if (S.rt > 0.45 && !S.out) { S.out = true; forceDark = 0.4; }
       if (S.rt > 0.6) { phantom.visible = false; scareState = null; }
     }
-  } else if (S.type === 'dark') {
+  } else if (S.type !== 'dark') updateScareDread(S, dt);
+  else if (S.type === 'dark') {
     S.breathT -= dt;
     if (S.breathT <= 0) { S.breathT = 1.1; const a = S.t * 2.2; play('breath', { vol: 1.4, rate: rand(0.55, 0.7), at: player.pos.clone().add(new THREE.Vector3(Math.cos(a) * 2, 1.8, Math.sin(a) * 2)) }); }
     if (forceDark <= 0) { scareState = null; flickerT = 0.4; }
@@ -4690,7 +5134,7 @@ function updateScares(dt) {
 }
 function fmtTime(ms) { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 function win() {
-  player.won = true; document.exitPointerLock?.();
+  player.won = true; $('win').querySelector('h1').innerHTML = 'YOU <span>ESCAPED</span>'; document.exitPointerLock?.();
   $('wintxt').textContent = `You walked out of ${LV.place} in ${fmtTime(performance.now() - player.t0)}. Notes read: ${player.notes}${LEVEL === 3 || WILD ? '' : '/' + L.items.notes.length}.`;
   $('win').style.display = 'flex';
   if (MP.on) { Net.send(Net.EV.WIN, {}); setTimeout(mpLeave, 150); }
@@ -4707,7 +5151,7 @@ function objectiveTarget() {
   const left = items.filter(it => it.kind === 'card' && !it.taken);
   if (!left.length) {
     const z = L.exitZone;
-    return { pos: new THREE.Vector3((z[0] + z[2]) / 2, (L.exitAt ? L.exitAt[2] : 1) * L.FH, (z[1] + z[3]) / 2 - 3), what: LEVEL === 2 ? 'Service door' : 'Exit doors', room: L.exitName || 'Main Lobby' };
+    return { pos: new THREE.Vector3((z[0] + z[2]) / 2, (L.exitAt ? L.exitAt[2] : 1) * L.FH, (z[1] + z[3]) / 2 - 3), what: LEVEL === 2 ? 'Service door' : LEVEL === 7 ? 'Iron gate' : 'Exit doors', room: L.exitName || 'Main Lobby' };
   }
   const floorOf = it => clamp(Math.round(it.base / L.FH), 0, L.NF - 1);
   const pool = left.some(it => floorOf(it) === pf) ? left.filter(it => floorOf(it) === pf) : left;
@@ -4736,6 +5180,7 @@ function updateObjective(dt) {
   $('oFill').style.width = (clamp(1 - dist / 200, 0.03, 1) * 100).toFixed(1) + '%';
 }
 function toggleTablet(force) {
+  if (BTM.me && force === undefined) { btmSeek(); return; }
   const want = force ?? !tablet.open;
   if (want && tablet.charge <= 0) { message('The tablet is dead.', 1.8); tone(220, 0.15, 0.08, 'square'); return; }
   tablet.open = want; tablet.ping = 0; tablet.routeT = 0;
@@ -4777,6 +5222,8 @@ function resetGame() {
   if (LEVEL === 4) storeReset();
   if (LEVEL === 5) forestReset();
   if (LEVEL === 6) bkReset();
+  if (LEVEL === 7) catReset();
+  btmEnd();
   const [sx, sy, sz] = L.spawn;
   player.pos.set(sx, sy, sz); player.vy = 0; player.pitch = -0.1;
   if (!WILD) {
@@ -4789,7 +5236,7 @@ function resetGame() {
   player.alive = true; player.won = false; player.t0 = performance.now(); dyingT = 0; scareBlackHold = false;
   M.catchup = false; M.pointCd = 0; M.pointT = 0; M.wasHidden = false; player.hidden = false;
   tablet.charge = TABLET_MAX; toggleTablet(false); $('tablet').classList.remove('dead'); if (MOBILE) $('tTab').classList.remove('dead');
-  restoreAfterDeath(); if (phantom) phantom.visible = false; scareState = null; scareT = 50; flickerT = 0; forceDark = 0;
+  restoreAfterDeath(); if (phantom) phantom.visible = false; scareState = null; scareT = 25; flickerT = 0; forceDark = 0;
   exitOpen = false;
   for (const it of items) { it.taken = false; it.obj.visible = true; }
   for (const d of exitDoors) d.quaternion.copy(d.userData.q0);
@@ -4872,6 +5319,7 @@ function updateRemotes(dt) {
     const before = r.pos.clone();
     if (r.pos.distanceTo(r.tpos) > 4) r.pos.copy(r.tpos); else r.pos.lerp(r.tpos, Math.min(1, dt * 12));
     let dy = r.tyaw - r.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; r.yaw += dy * Math.min(1, dt * 12);
+    if ((BTM.on && r.id === BTM.monId) || (BTM.me && r.hidden && BTM.seekT <= 0 && r.pos.distanceTo(player.pos) > 2.5)) { av.g.visible = false; if (r.spot) r.spot.intensity = 0; continue; }
     av.g.position.copy(r.pos); av.g.rotation.y = r.yaw;
     av.pivot.position.y = 1.55 - r.crouch * 0.55; av.pivot.rotation.x = r.pitch;
     av.body.scale.y = 1 - r.crouch * 0.35; av.body.position.y = 0.72 * (1 - r.crouch * 0.35);
@@ -4951,7 +5399,10 @@ function onNet(code, d, from) {
     case EV.MON: if (!Net.isMaster()) MP.mon = d; break;
     case EV.ITEM: takeItem(d.i, who, d.g); break;
     case EV.EXIT: if (!exitOpen) { exitOpen = true; message(`${who} opened the exit doors in the lobby!`, 3.5); burst({ freq: 200, q: 1, dur: 1.5, vol: 0.3, pitchDrop: 0.5 }); } break;
-    case EV.START: if (!started && $('start').style.display !== 'none') startGame(true); break;
+    case EV.START: if (d && d.m) BTM.pending = d; if (!started && $('start').style.display !== 'none') startGame(true); break;
+    case EV.ROAR: if (BTM.on && !BTM.me) btmOnRoar(d.p); break;
+    case EV.SEEK: if (BTM.on && !BTM.me) btmOnSeek(); break;
+    case EV.KILL: if (BTM.on && !BTM.me && player.alive && !player.won) { const mr = remotes.get(from); if (mr) M.pos.copy(mr.pos); die(); } break;
     case EV.NOISE: if (isAuth()) noise(d.r, v3(d.p)); break;
     case EV.CALL: if (isAuth()) monsterCall(v3(d.p)); break;
     case EV.ALERT: if (isAuth()) monsterAlert(v3(d.p)); break;
@@ -4964,11 +5415,11 @@ function onNet(code, d, from) {
       break;
     case EV.SFX: if (!isAuth()) mfx(d.k, d.p); break;
     case EV.DIE:
-      if (r) r.alive = false;
-      message(`${who} was taken.`, 3.5);
+      if (r) r.alive = false; BTM.dead.add(from);
+      message(BTM.me ? `${who} is dead.` : `${who} was taken.`, 3.5);
       if (isAuth() && M.target === r) { M.target = null; M.state = 'wander'; M.path = null; M.catchup = false; }
       break;
-    case EV.WIN: if (r) r.won = true; message(`${who} escaped!`, 3.5); break;
+    case EV.WIN: if (r) r.won = true; BTM.esc.add(from); message(`${who} escaped!`, 3.5); break;
   }
 }
 Net.on('msg', onNet);
@@ -4984,6 +5435,418 @@ function mpSpawn() {
   if (Net.started() && !Net.isMaster()) Net.send(EV.HELLO, {}, 'master');
 }
 function mpLeave() { if (Net.inRoom()) Net.leave(); MP.on = false; MP.mon = null; clearRemotes(); }
+
+// ------------------------------------------------------------------ dread: everything a little darker, a little closer
+function dreadSetup() {
+  if (LEVEL !== 6) {
+    ambient.intensity *= 0.62; hemi.intensity *= 0.62;
+    if (scene.fog && scene.fog.density) scene.fog.density *= 1.2;
+  }
+  flash.distance = 26;
+  if (eyeMat) { eyeMat.userData.e0 = (eyeMat.userData.e0 || eyeMat.emissiveIntensity || 1) * 1.7; eyeMat.emissiveIntensity = eyeMat.userData.e0; }
+}
+// fear: the edges of your sight bleed red, colour drains away, you hear yourself breathing, the air crackles
+let fearV = 0, fearBreathT = 0, fearStaticT = 0;
+function updateFear(dt) {
+  const el = $('fear');
+  if (!player.alive) return;
+  if (player.won || BTM.me || !started) {
+    if (fearV) { fearV = 0; el.style.opacity = 0; el.classList.remove('pulse'); renderer.domElement.style.filter = ''; }
+    return;
+  }
+  const hot = M.state === 'chase' || M.state === 'point';
+  const target = Math.max(hot && monsterNear < 30 ? 1 : 0, clamp(1 - monsterNear / 18, 0, 1) * 0.85, scareState ? 0.45 : 0);
+  fearV += (target - fearV) * Math.min(1, dt * (target > fearV ? 3 : 0.8));
+  el.style.opacity = (fearV * 0.9).toFixed(3);
+  el.classList.toggle('pulse', fearV > 0.6 && !reduceMotion);
+  const f = fearV > 0.04 ? `saturate(${(1 - 0.65 * fearV).toFixed(2)}) contrast(${(1 + 0.3 * fearV).toFixed(2)})` : '';
+  if (renderer.domElement.style.filter !== f) renderer.domElement.style.filter = f;
+  // your own breathing, faster the worse it gets
+  if (fearV > 0.3) {
+    fearBreathT -= dt;
+    if (fearBreathT <= 0) { fearBreathT = 2.8 - 1.9 * fearV; play('breath', { vol: 0.18 + 0.3 * fearV, rate: rand(1.3, 1.5), lp: 2600 }); }
+  }
+  // its presence leaks into everything electric
+  if (monsterNear < 12) {
+    fearStaticT -= dt;
+    if (fearStaticT <= 0) { fearStaticT = rand(0.15, 1.1); burst({ freq: rand(1800, 4200), q: 0.4, dur: rand(0.05, 0.28), vol: 0.04 + 0.12 * (1 - monsterNear / 12) }); }
+  }
+}
+// a short black frame with something in it: words, or a face
+const SUB_LINES = ["IT'S BEHIND YOU", "DON'T TURN AROUND", 'WE SEE YOU', 'NO WAY OUT', 'STAY', 'IT KNOWS YOUR NAME'];
+function subFlash(text, face = false, ms = 110) {
+  if (reduceMotion) { if (text) message(text.toLowerCase(), 1.6); return; }
+  const s = $('sub'); s.querySelector('span').textContent = text; s.classList.toggle('face', face); s.classList.add('on');
+  clearTimeout(subFlash.h); subFlash.h = setTimeout(() => s.classList.remove('on', 'face'), ms);
+}
+// whispering: syllables of filtered noise right at your ear
+function whisper(at, n = 9) {
+  if (!AC) return;
+  let tt = 0;
+  for (let k = 0; k < n; k++) {
+    tt += rand(70, 190);
+    setTimeout(() => burst({ freq: rand(1900, 4600), q: rand(2, 5), dur: rand(0.06, 0.2), vol: rand(0.05, 0.11), at: at ? at.clone().add(new THREE.Vector3(rand(-0.3, 0.3), 0, rand(-0.3, 0.3))) : null }), tt);
+    if (Math.random() < 0.2) tt += 260;
+  }
+}
+// a music box somewhere, winding down
+function musicBox() {
+  const notes = [659, 784, 740, 659, 587, 659, 494, 523, 494, 440];
+  let tt = 0, gap = 340;
+  notes.forEach((f, k) => { setTimeout(() => { tone(f * rand(0.995, 1.005), 0.7, 0.03, 'sine', 1); tone(f * 2, 0.25, 0.008, 'triangle', 1); }, tt); tt += gap; gap *= 1.09; });
+}
+function ambientEventDread() {
+  const p = player.pos.clone().add(new THREE.Vector3(rand(-16, 16), rand(-1, 2), rand(-16, 16)));
+  const r = Math.random();
+  if (r < 0.3) play('scream', { vol: 0.3, rate: rand(0.85, 1.15), at: p.clone().multiplyScalar(1).add(new THREE.Vector3(rand(-20, 20), 0, rand(-20, 20))), lp: 900 });   // someone else, far away
+  else if (r < 0.5) musicBox();
+  else if (r < 0.75) whisper(player.pos.clone().add(new THREE.Vector3(rand(-1.2, 1.2), 1.6, rand(-1.2, 1.2))), 6);
+  else burst({ freq: 620, q: 9, dur: 1.4, vol: 0.16, at: p, pitchDrop: 0.7 });   // metal dragged along a floor
+}
+
+// new scare types, run from startScare/updateScares
+function startScareDread(type, eye, look) {
+  if (type === 'face') {
+    const p = player.pos.clone().addScaledVector(look, 1.0);
+    if (walkablePoint(p) && lineOfSight(eye, p.clone().setY(p.y + 1.6))) { showPhantom(p); scareState = { type, t: 0 }; }
+    else { subFlash('', true, 140); scareState = { type, t: 0.1 }; }
+    play('sting', { vol: 1.5 }); play('scream', { vol: 1.1, rate: 0.7 }); tone(40, 0.8, 0.7, 'sine', 0.5);
+    flashHurt(0.7); shakeT = Math.max(shakeT, 0.4);
+    return true;
+  }
+  if (type === 'whisper') {
+    whisper(player.pos.clone().addScaledVector(look, -0.6).setY(player.pos.y + 1.6), 12);
+    scareState = { type, t: 0 };
+    return true;
+  }
+  if (type === 'knock') {
+    const side = Math.random() < 0.5 ? 1 : -1, p = player.pos.clone().add(new THREE.Vector3(look.z * side * 3, 1.2, -look.x * side * 3));
+    const n = 3 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < n; k++) setTimeout(() => { if (!started || !player.alive) return; burst({ freq: rand(80, 130), q: 1.5, dur: 0.4, vol: 0.9, at: p, pitchDrop: 0.5 }); shakeT = Math.max(shakeT, 0.08); }, 300 + k * rand(380, 520));
+    scareState = { type, t: 0 };
+    return true;
+  }
+  if (type === 'peripheral') {
+    const a = (Math.random() < 0.5 ? 1 : -1) * rand(1.25, 1.45);
+    const dir = new THREE.Vector3(look.x * Math.cos(a) - look.z * Math.sin(a), 0, look.x * Math.sin(a) + look.z * Math.cos(a));
+    for (let dd = 9; dd >= 5; dd--) {
+      const p = player.pos.clone().addScaledVector(dir, dd);
+      if (walkablePoint(p) && lineOfSight(eye, p.clone().setY(p.y + 1.6))) { showPhantom(p); scareState = { type, t: 0 }; return true; }
+    }
+    return false;
+  }
+  if (type === 'footsteps') {
+    scareState = { type, t: 0, stepT: 0, d: 10 };
+    return true;
+  }
+  return false;
+}
+function updateScareDread(S, dt) {
+  if (S.type === 'face') {
+    if (S.t > 0.2 && !S.out) { S.out = true; phantom.visible = false; forceDark = 0.3; }
+    if (S.t > 0.5) scareState = null;
+  } else if (S.type === 'whisper') {
+    if (S.t > 1.6 && !S.flash) { S.flash = true; const l = SUB_LINES.concat([playerName().toUpperCase()]); subFlash(l[Math.floor(Math.random() * l.length)], false, 90); play('sting', { vol: 0.5, rate: 1.2 }); flickerT = 0.4; }
+    if (S.t > 2.5) scareState = null;
+  } else if (S.type === 'knock') {
+    if (S.t > 1.2 && !S.fl) { S.fl = true; flickerT = 0.8; }
+    if (S.t > 3.5) scareState = null;
+  } else if (S.type === 'peripheral') {
+    const to = new THREE.Vector3().subVectors(phantom.position, player.pos).setY(0).normalize();
+    if (lookDir().dot(to) > 0.8 || S.t > 6) { phantom.visible = false; forceDark = 0.12; if (S.t <= 6) play('breath', { vol: 0.8, rate: 0.6, at: phantom.position.clone().setY(player.pos.y + 1.8) }); scareState = null; }
+  } else if (S.type === 'footsteps') {
+    const back = lookDir().multiplyScalar(-1);
+    S.stepT -= dt;
+    if (S.stepT <= 0 && S.d > 1.4) {
+      S.stepT = 0.48; S.d -= 1.1;
+      play('step', { vol: 1.1, rate: rand(0.5, 0.58), at: player.pos.clone().addScaledVector(back, S.d) });
+    }
+    // turn around and it stops. Don't, and it breathes on your neck.
+    if (S.t > 1.2 && lookDir().dot(back) > 0.5) { forceDark = 0.25; scareState = null; return; }
+    if (S.d <= 1.4 && !S.br) { S.br = true; S.brT = S.t; play('breath', { vol: 1.6, rate: 0.6, at: player.pos.clone().addScaledVector(back, 0.6).setY(player.pos.y + 1.7) }); }
+    if (S.br && S.t - S.brT > 1.6) scareState = null;
+  }
+}
+
+// ------------------------------------------------------------------ Be The Monster
+// one player (or, alone, you) is the monster. Touch a survivor and they die. R roars, G seeks (5 s, 60 s cooldown).
+const BTM = { on: false, me: false, solo: false, monId: null, bot: null, roarCd: 0, seekCd: 0, seekT: 0, marks: new Map(), saved: null, over: false,
+  dead: new Set(), esc: new Set(), pending: null, propRoom: '', t0: 0,
+  mode: (new URLSearchParams(location.search).get('mode') || store.get('bw_mode')) === 'btm' ? 'btm' : 'survive' };
+const BTM_SOLO = new Set([1, 2, 4, 7]);
+const ROAR_CD = 5, SEEK_CD = 60, SEEK_T = 5;
+function setMode(m) {
+  BTM.mode = m === 'btm' ? 'btm' : 'survive'; store.set('bw_mode', BTM.mode);
+  $('modeSurvive').setAttribute('aria-checked', String(BTM.mode !== 'btm')); $('modeBTM').setAttribute('aria-checked', String(BTM.mode === 'btm'));
+  const n = $('modeNote'); n.hidden = BTM.mode !== 'btm';
+  n.textContent = 'Alone: you are the monster and a survivor races to collect everything and escape. Catch it first. Works on levels 1, 2, 4 and 7. With friends: host a room, switch its mode to Be The Monster, and one of you is picked at random.';
+}
+$('modeSurvive').addEventListener('click', () => setMode('survive'));
+$('modeBTM').addEventListener('click', () => setMode('btm'));
+setMode(BTM.mode);
+const nameOf = id => (Net.players().find(p => p.id === id) || {}).name || (remotes.get(id) || {}).name || 'Someone';
+function btmResolve() {
+  if (MP.on && Net.inRoom()) {
+    const P = BTM.pending || {}, m = P.m || Net.prop('m'), mo = P.mo || Net.prop('mo');
+    if (m === 'btm' && mo && LEVEL !== 3) return { mp: true, mo };
+    return null;
+  }
+  if (BTM.mode !== 'btm') return null;
+  if (!BTM_SOLO.has(LEVEL)) { setTimeout(() => message('Be The Monster alone needs levels 1, 2, 4 or 7. Survive instead.', 4), 4200); return null; }
+  return { mp: false };
+}
+function btmBegin() {
+  const r = btmResolve(); BTM.pending = null;
+  if (!r) return;
+  BTM.on = true; BTM.solo = !r.mp; BTM.monId = r.mp ? r.mo : 0; BTM.me = BTM.solo || r.mo === Net.me();
+  BTM.roarCd = 0; BTM.seekCd = 0; BTM.seekT = 0; BTM.over = false; BTM.dead.clear(); BTM.esc.clear(); BTM.t0 = performance.now(); BTM.goneT = 0;
+  if (phantom) phantom.visible = false; scareState = null;
+  if (BTM.me) becomeMonster();
+  else { monster.visible = false; message(`${nameOf(r.mo)} is the monster. If it touches you, you die.`, 5); }
+  if (BTM.solo) spawnBot();
+}
+function becomeMonster() {
+  document.body.classList.add('monster');
+  player.pos.copy(M.pos); player.vy = 0; player.light = true; player.battery = 100; player.stamina = 100;
+  if (L.monsterSpawn) player.yaw = Math.random() * Math.PI * 2;
+  monster.visible = false;
+  BTM.saved = { ac: ambient.color.getHex(), ai: ambient.intensity, hi: hemi.intensity, fd: scene.fog && scene.fog.density, fc: flash.color.getHex(), fi: flash.angle };
+  ambient.color.set(0xff3424); ambient.intensity = Math.max(0.9, ambient.intensity * 2.5); hemi.intensity = Math.max(0.35, hemi.intensity);
+  if (scene.fog && scene.fog.density) scene.fog.density *= 0.65;
+  flash.color.set(0xff6a50); flash.angle = 0.75;
+  $('tCall').textContent = 'ROAR'; $('tTab').textContent = 'SEEK';
+  message(BTM.solo ? 'YOU ARE THE MONSTER. A survivor is in here. Catch it before it gets out.' : 'YOU ARE THE MONSTER. Touch them and they die.', 5);
+  setTimeout(() => { if (BTM.me && started) play('roar', { vol: 1.2, rate: 0.85 }); }, 400);
+}
+function btmEnd() {
+  if (BTM.saved) {
+    const s = BTM.saved; ambient.color.setHex(s.ac); ambient.intensity = s.ai; hemi.intensity = s.hi; if (s.fd) scene.fog.density = s.fd;
+    flash.color.setHex(s.fc); flash.angle = s.fi; BTM.saved = null;
+  }
+  document.body.classList.remove('monster');
+  $('tCall').textContent = 'CALL'; $('tTab').textContent = 'TAB';
+  $('seekfx').classList.remove('on');
+  for (const s of BTM.marks.values()) scene.remove(s); BTM.marks.clear();
+  if (BTM.bot) { dropRemote(-1); BTM.bot = null; }
+  if (monster) monster.visible = true;
+  $('win').querySelector('h1').innerHTML = 'YOU <span>ESCAPED</span>';
+  BTM.on = false; BTM.me = false; BTM.solo = false; BTM.monId = null;
+}
+function btmRoar() {
+  if (!BTM.me || !started || !player.alive || player.won) return;
+  if (BTM.roarCd > 0) return;
+  BTM.roarCd = ROAR_CD;
+  play('roar', { vol: 1.5, rate: rand(0.8, 0.92) }); shakeT = Math.max(shakeT, 0.35);
+  if (MP.on) Net.send(EV.ROAR, { p: [player.pos.x, player.pos.y + 2, player.pos.z] });
+  if (BTM.bot && BTM.bot.r.pos.distanceTo(player.pos) < 45) BTM.bot.panic = 6;
+}
+function btmSeek() {
+  if (!BTM.me || !started || !player.alive || player.won) return;
+  if (BTM.seekCd > 0) { message(`Seek is recovering: ${Math.ceil(BTM.seekCd)} s`, 1.5); return; }
+  BTM.seekCd = SEEK_CD; BTM.seekT = SEEK_T;
+  $('seekfx').classList.add('on');
+  tone(90, 1.2, 0.3, 'sawtooth', 0.6); play('howl', { vol: 0.6, rate: 0.7 });
+  if (MP.on) Net.send(EV.SEEK, {});
+  const n = btmPrey().length;
+  message(n ? `You can sense ${n === 1 ? 'one of them' : 'all ' + n + ' of them'}…` : 'Nothing left to sense.', 2.5);
+}
+// who the monster player is hunting: the other players, or the bot
+function btmPrey() { return [...remotes.values()].filter(r => r.id !== BTM.monId && r.seen && r.alive && !r.won); }
+let _markTex = null;
+function seekMark() {
+  if (!_markTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 4, 32, 32, 30); gr.addColorStop(0, 'rgba(255,230,120,1)'); gr.addColorStop(0.35, 'rgba(255,70,30,.9)'); gr.addColorStop(1, 'rgba(255,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); _markTex = new THREE.CanvasTexture(c);
+  }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: _markTex, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending }));
+  s.renderOrder = 999; s.scale.set(1.3, 2.4, 1); scene.add(s); return s;
+}
+function btmHud(dt) {
+  BTM.roarCd = Math.max(0, BTM.roarCd - dt); BTM.seekCd = Math.max(0, BTM.seekCd - dt);
+  const was = BTM.seekT > 0; BTM.seekT = Math.max(0, BTM.seekT - dt);
+  if (was && BTM.seekT <= 0) { $('seekfx').classList.remove('on'); for (const s of BTM.marks.values()) scene.remove(s); BTM.marks.clear(); }
+  if (BTM.seekT > 0) {
+    const prey = btmPrey(), ids = new Set(prey.map(r => r.id));
+    for (const [id, s] of BTM.marks) if (!ids.has(id)) { scene.remove(s); BTM.marks.delete(id); }
+    for (const r of prey) { let s = BTM.marks.get(r.id); if (!s) BTM.marks.set(r.id, s = seekMark()); s.position.set(r.pos.x, r.pos.y + 1.1, r.pos.z); s.material.opacity = 0.6 + 0.4 * Math.abs(Math.sin(performance.now() / 160)); }
+  }
+  const ro = $('abRoar'), se = $('abSeek');
+  ro.classList.toggle('cd', BTM.roarCd > 0); ro.querySelector('em').style.width = ((1 - BTM.roarCd / ROAR_CD) * 100).toFixed(1) + '%';
+  se.classList.toggle('live', BTM.seekT > 0); se.classList.toggle('cd', BTM.seekT <= 0 && BTM.seekCd > 0);
+  se.querySelector('em').style.width = (BTM.seekT > 0 ? BTM.seekT / SEEK_T * 100 : (1 - BTM.seekCd / SEEK_CD) * 100).toFixed(1) + '%';
+  se.querySelector('span').textContent = BTM.seekT > 0 ? 'SEEKING' : BTM.seekCd > 0 ? Math.ceil(BTM.seekCd) + 's' : 'SEEK';
+  let txt;
+  if (BTM.solo) { const B = BTM.bot; txt = B && B.r.alive ? `The survivor has ${cardsTaken()}/${cardsNeeded()} ${LV.items}${exitOpen ? ' and the way out is OPEN' : ''}` : ''; }
+  else txt = `Survivors left: ${btmPrey().length} · caught ${BTM.dead.size}${BTM.esc.size ? ' · escaped ' + BTM.esc.size : ''}`;
+  if ($('btmLeft').textContent !== txt) $('btmLeft').textContent = txt;
+}
+// every frame while the mode is on (instead of the monster AI)
+function btmUpdate(dt, t) {
+  if (BTM.me) {
+    M.pos.copy(player.pos); monsterNear = 99;
+    if (growl && AC) { growl.chase?.g.gain.setTargetAtTime(0, AC.currentTime, 0.2); growl.hunt?.g.gain.setTargetAtTime(0, AC.currentTime, 0.2); }
+    btmHud(dt);
+    if (BTM.solo) botUpdate(dt);
+    // the touch that kills (not in the first seconds, while everyone is still spawning)
+    let near = 99;
+    const grace = performance.now() - BTM.t0 < 5000;
+    for (const r of btmPrey()) {
+      const d = Math.hypot(r.pos.x - player.pos.x, r.pos.z - player.pos.z); near = Math.min(near, d);
+      if (!grace && d < 1.25 && Math.abs(r.pos.y - player.pos.y) < 1.6 && !(r.killT > performance.now())) {
+        r.killT = performance.now() + 2000;
+        play('roar', { vol: 1.3, rate: 0.9 }); play('scream', { vol: 0.9, rate: rand(1.0, 1.2), at: r.pos.clone().setY(r.pos.y + 1.5) }); shakeT = 0.4;
+        if (r.bot) { r.alive = false; message('You caught the survivor.', 3); setTimeout(() => btmFinish(), 1500); }
+        else { Net.send(EV.KILL, {}, r.id); message(`You caught ${r.name}.`, 3); }
+      }
+    }
+    if (musicBus && AC) musicBus.gain.setTargetAtTime(near < 10 ? 0.6 : 0, AC.currentTime, near < 10 ? 0.4 : 2);
+    if (!BTM.solo && !BTM.over) {
+      const left = btmPrey().length;
+      if (left === 0 && (BTM.dead.size + BTM.esc.size > 0 || (Net.players().length <= 1 && performance.now() - BTM.t0 > 3000))) btmFinish();
+    }
+    return;
+  }
+  // a survivor: the monster is a person now. It follows them, and touching it still kills.
+  updateHiding();
+  if (Net.players().some(p => p.id == BTM.monId) || remotes.has(BTM.monId)) BTM.goneT = 0;
+  else if ((BTM.goneT = (BTM.goneT || 0) + dt) > 4) {
+    BTM.on = false; monster.visible = true;
+    message('The monster left the game… something else is hunting you now.', 4); return;
+  }
+  const mr = remotes.get(BTM.monId);
+  if (!mr || !mr.seen || performance.now() - BTM.t0 < 5000) { monster.visible = false; monsterNear = 99; return; }
+  monster.visible = true;
+  const prev = M.pos.clone();
+  M.pos.copy(mr.pos); M.yaw = mr.yaw + Math.PI;
+  const d = M.pos.distanceTo(player.pos), sp = Math.hypot(M.pos.x - prev.x, M.pos.z - prev.z) / Math.max(dt, 1e-3);
+  const sees = d < 14 && Math.abs(M.pos.y - player.pos.y) < 2.2 && lineOfSight(new THREE.Vector3(M.pos.x, M.pos.y + 1.6, M.pos.z), camera.position);
+  const st = sees && !player.hidden ? 'chase' : d < 28 ? 'search' : 'wander';
+  if (st === 'chase' && M.state !== 'chase') { message('RUN', 1.2); flashHurt(0.35); flickerT = 0.5; }
+  M.state = st; M.catchup = st === 'chase';
+  monsterPresent(dt, t, sp > 0.3 ? 1 : 0, sp);
+}
+function btmFinish() {
+  if (BTM.over) return; BTM.over = true;
+  player.won = true; document.exitPointerLock?.();
+  const caught = BTM.solo ? (BTM.bot && !BTM.bot.r.alive ? 1 : 0) : BTM.dead.size, esc = BTM.solo ? (BTM.bot && BTM.bot.r.won ? 1 : 0) : BTM.esc.size;
+  $('win').querySelector('h1').innerHTML = caught && !esc ? 'THE HUNT <span>IS OVER</span>' : !caught && esc ? 'THEY <span>ESCAPED</span>' : !caught ? 'NOBODY <span>LEFT</span>' : 'THE HUNT <span>IS OVER</span>';
+  const tm = fmtTime(performance.now() - player.t0);
+  $('wintxt').textContent = BTM.solo ? (caught ? `You caught the survivor in ${tm}. It had found ${cardsTaken()}/${cardsNeeded()} ${LV.items}.` : `The survivor got out of ${LV.place} after ${tm}. Faster next time.`)
+    : `You caught ${caught} of ${caught + esc} in ${tm}.${esc ? ` ${esc} got away.` : ''}`;
+  $('win').style.display = 'flex';
+  if (MP.on) setTimeout(mpLeave, 300);
+}
+// what survivors hear and see when the monster player uses its powers
+function btmOnRoar(p) {
+  const at = v3(p), d = at.distanceTo(player.pos);
+  play('roar', { vol: 1.9, rate: rand(0.82, 0.92), at, lp: d < 25 ? 0 : 2500 });
+  shakeT = Math.max(shakeT, d < 20 ? 0.6 : 0.25); flickerT = Math.max(flickerT, 1.2);
+  message(d < 20 ? 'It roared. It is close.' : 'Somewhere, it roared.', 2.5);
+}
+function btmOnSeek() {
+  message('It can sense where you are…', 3); flashHurt(0.3); flickerT = Math.max(flickerT, 0.6);
+  play('howl', { vol: 0.8, rate: 0.6 }); whisper(null, 8);
+  const f = $('fear'); f.style.opacity = 1; f.classList.add('pulse');
+}
+
+// ---- the survivor bot (Be The Monster alone): runs between the items, flees from you, and makes for the exit
+function spawnBot() {
+  ensureRemoteSpots();
+  const r = getRemote(-1, 'Survivor');
+  r.bot = true; r.seen = true; r.alive = true; r.won = false; r.light = true; r.crouch = 0;
+  r.pos.set(L.spawn[0], L.spawn[1], L.spawn[2]); r.tpos.copy(r.pos);
+  BTM.bot = { r, path: null, pi: 0, goal: null, mode: 'collect', repath: 0, panic: 0, fleeT: 0, stuckT: 0, stuck: 0, last: r.pos.clone(), leaving: false, node: r.pos.clone() };
+}
+function botGoal(B) {
+  const r = B.r;
+  if (B.mode === 'flee') {
+    let best = null, bs = -Infinity;
+    for (let k = 0; k < 40; k++) {
+      const c = randomCell(null), s = c.distanceTo(player.pos) * 1.4 - c.distanceTo(r.pos) * 0.5 + (Math.abs(c.y - r.pos.y) < 1 ? 4 : 0);
+      if (s > bs) { bs = s; best = c; }
+    }
+    return best;
+  }
+  const left = items.filter(it => it.kind === 'card' && !it.taken);
+  if (left.length) {
+    const fl = it => clamp(Math.round(it.base / L.FH), 0, L.NF - 1) * L.FH;
+    left.sort((a, b) => a.obj.position.distanceTo(r.pos) + Math.abs(fl(a) - r.pos.y) * 6 - b.obj.position.distanceTo(r.pos) - Math.abs(fl(b) - r.pos.y) * 6);
+    const it = left[0]; return it.obj.position.clone().setY(fl(it));
+  }
+  const [ex, ez, efl] = L.exitAt || [21 * L.C, L.H * L.C, 1];
+  return new THREE.Vector3(ex, efl * L.FH, Math.min(ez, L.H * L.C) - 1.5);
+}
+function botUpdate(dt) {
+  const B = BTM.bot; if (!B) return;
+  const r = B.r; if (!r.alive || r.won) return;
+  B.panic -= dt; B.repath -= dt;
+  const dP = r.pos.distanceTo(player.pos);
+  const sees = dP < 11 && Math.abs(r.pos.y - player.pos.y) < 2.2 && lineOfSight(new THREE.Vector3(r.pos.x, r.pos.y + 1.5, r.pos.z), camera.position);
+  if ((sees || dP < 5 || B.panic > 0) && B.mode !== 'flee' && !B.leaving) { B.mode = 'flee'; B.fleeT = rand(4, 6); B.path = null; B.repath = 0; if (sees && dP < 9) play('scream', { vol: 0.5, rate: rand(1.5, 1.7), at: r.pos.clone().setY(r.pos.y + 1.6) }); }
+  if (B.mode === 'flee') { B.fleeT -= dt; if (B.fleeT <= 0 && !sees && dP > 9 && B.panic <= 0) { B.mode = 'collect'; B.path = null; B.repath = 0; } }
+  // the exit is open: straight out
+  const [ex, ez, efl] = L.exitAt || [21 * L.C, L.H * L.C, 1];
+  const atExit = Math.hypot(r.pos.x - ex, r.pos.z - (Math.min(ez, L.H * L.C) - 1.5)) < 3 && Math.abs(r.pos.y - efl * L.FH) < 1.5;
+  const left = items.some(it => it.kind === 'card' && !it.taken);
+  if (!left && atExit && !exitOpen) {
+    exitOpen = true; message(`The survivor is opening the ${LEVEL === 7 ? 'iron gate' : 'exit'}!`, 3.5);
+    burst({ freq: 200, q: 1, dur: 1.5, vol: 0.5, pitchDrop: 0.5, at: r.pos.clone() }); tone(140, 1.2, 0.15, 'square', 0.5);
+  }
+  if (exitOpen && atExit) B.leaving = true;
+  let target = null;
+  if (B.leaving) {
+    // line up with the nearest opening (the doors, the gate), then straight out
+    const eb = (L.exitBlock || []).map(b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]).sort((a, b) => Math.abs(a[0] - r.pos.x) - Math.abs(b[0] - r.pos.x))[0];
+    const cx = eb ? eb[0] : ex, bz = eb ? eb[1] : ez;
+    target = new THREE.Vector3(cx, r.pos.y, Math.abs(r.pos.x - cx) > 0.2 && r.pos.z < bz ? Math.min(r.pos.z + 1, bz - 0.7) : r.pos.z + 6);
+  }
+  else {
+    const stair = B.path && B.pi < B.path.length && B.from && Math.abs(B.path[B.pi].y - B.from.y) > 0.5;   // never re-plan halfway up a stair
+    if (!B.path || B.pi >= B.path.length || (B.repath <= 0 && !stair)) {
+      B.repath = B.mode === 'flee' ? 1.5 : 3; B.from = r.pos.clone();
+      B.goal = botGoal(B);
+      const p = B.goal && astar(cellOf(r.pos), cellOf(B.goal));
+      B.path = p ? p.map(n => nav.pos(n)) : B.node ? [B.node.clone()] : null; B.pi = p ? 1 : 0;
+      if (B.path && B.path.length) B.path[B.path.length - 1] = B.goal.clone();
+    }
+    if (B.path && B.pi < B.path.length) {
+      target = B.path[B.pi];
+      if (Math.hypot(target.x - r.pos.x, target.z - r.pos.z) < 0.35) { if (B.pi < B.path.length - 1 || !B.goal || target !== B.path[B.path.length - 1]) B.node = target.clone(); if (Math.abs(target.y - r.pos.y) > 0.5 && Math.abs(target.y - B.from.y) > 0.5) r.pos.y = target.y; B.from = target.clone(); B.pi++; target = B.path[B.pi] || null; }
+    }
+  }
+  const speed = B.mode === 'flee' || B.leaving ? 5.0 : 2.9;
+  if (target) {
+    const dx = target.x - r.pos.x, dz = target.z - r.pos.z, len = Math.hypot(dx, dz);
+    if (len > 0.01) {
+      const st = Math.min(len, speed * dt); r.pos.x += dx / len * st; r.pos.z += dz / len * st;
+      const want = Math.atan2(-dx, -dz); let dy = want - r.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; r.yaw += dy * Math.min(1, dt * 8);
+    }
+  }
+  if (B.leaving) collide(r.pos, 0.3, r.pos.y, 1.75);   // otherwise it keeps to the nav path, like the monster does
+  if (target && B.from && Math.abs(target.y - B.from.y) > 0.5) {
+    // on a stair link between floors: climb in step with the distance covered
+    const tot = Math.hypot(target.x - B.from.x, target.z - B.from.z), left = Math.hypot(target.x - r.pos.x, target.z - r.pos.z);
+    r.pos.y = tot > 0.3 ? B.from.y + (target.y - B.from.y) * clamp(1 - left / tot, 0, 1) : target.y;
+  } else { const gh = groundHeight(r.pos.x, r.pos.z, r.pos.y + 0.3); if (gh > r.pos.y - 2.5) r.pos.y += (gh - r.pos.y) * Math.min(1, dt * 12); }
+  r.tpos.copy(r.pos); r.tyaw = r.yaw; r.pace = speed; r.pitch = -0.1;
+  // pick things up
+  for (let k = 0; k < items.length; k++) {
+    const it = items[k];
+    if (it.kind !== 'card' || it.taken) continue;
+    if (Math.hypot(it.obj.position.x - r.pos.x, it.obj.position.z - r.pos.z) < 1.2 && Math.abs(it.base - r.pos.y) < 2.2) { takeItem(k, 'The survivor'); B.path = null; B.repath = 0; }
+  }
+  if (exitOpen && r.pos.z > L.exitZone[1] + 1.5) { r.won = true; message('The survivor escaped.', 3); setTimeout(btmFinish, 1200); return; }
+  // stuck? try another way
+  B.stuckT += dt;
+  if (B.stuckT > 1.6) {
+    if (r.pos.distanceTo(B.last) < 0.4) {
+      B.path = null; B.repath = 0;
+      if (++B.stuck > 2) { const c = B.node || nav.pos(nav.walkable[0]); r.pos.copy(c); B.stuck = 0; }
+    } else B.stuck = 0;
+    B.last.copy(r.pos); B.stuckT = 0;
+  }
+}
 
 // ------------------------------------------------------------------ main menu
 const PANELS = ['pMain', 'pLevels', 'pSettings', 'pMulti', 'pRoom'];
@@ -5065,11 +5928,21 @@ function renderRoom() {
     li.append(n, s); ul.append(li);
   }
   const host = Net.isMaster();
+  if (host && Net.prop('m') == null && BTM.propRoom !== Net.code()) { BTM.propRoom = Net.code(); Net.setProps({ m: BTM.mode === 'btm' && LEVEL !== 3 ? 'btm' : 'co' }); }
+  const btm = Net.prop('m') === 'btm' && LEVEL !== 3;
+  $('rMode').textContent = LEVEL === 3 ? 'Be The Monster is not available in the mall.' : btm ? 'Be The Monster: one random player becomes the monster. Its touch kills. Everyone else finds the way out.' : 'Co-op survival: find the way out together.';
+  $('rModeBtn').hidden = !host || LEVEL === 3; $('rModeBtn').textContent = btm ? 'Mode: Be The Monster' : 'Mode: Co-op survival';
   $('rStart').hidden = !host;
   $('rWait').textContent = host ? (Net.players().length < 2 ? 'Waiting for friends. You can also start now; others can still join later.' : 'Everyone ready? Start when you are.') : 'Waiting for the host to start…';
   if (Net.started() && !started) startGame(true);
 }
-$('rStart').addEventListener('click', () => { Net.setStarted(true); Net.send(EV.START, {}); startGame(); });
+$('rStart').addEventListener('click', () => {
+  const ids = Net.players().map(p => p.id), btm = Net.prop('m') === 'btm' && LEVEL !== 3 && ids.length >= 2;
+  const mo = btm ? ids[Math.floor(Math.random() * ids.length)] : 0, m = btm ? 'btm' : 'co';
+  Net.setProps({ m: Net.prop('m') || m, mo }); Net.setStarted(true); BTM.pending = { m, mo }; Net.send(EV.START, { m, mo }); startGame();
+  if (Net.prop('m') === 'btm' && !btm) setTimeout(() => message('Be The Monster needs at least two players: playing co-op.', 4), 4300);
+});
+$('rModeBtn').addEventListener('click', () => { if (!Net.isMaster() || LEVEL === 3) return; Net.setProps({ m: Net.prop('m') === 'btm' ? 'co' : 'btm' }); renderRoom(); });
 $('rLeave').addEventListener('click', () => { mpLeave(); showPanel('pMulti'); mpStatus('Left the room.'); renderRooms(Net.rooms()); });
 $('rCopy').addEventListener('click', () => {
   const b = $('rCopy'), done = t => { b.textContent = t; setTimeout(() => b.textContent = 'Copy', 1500); };
@@ -5111,19 +5984,21 @@ function updatePlayer(dt, t) {
   player.stamina = clamp(player.stamina, 0, 100);
   if (player.stamina <= 0) player.exhausted = true;
   if (player.exhausted && player.stamina > 35) player.exhausted = false;
-  const speed = (sprint ? 5.3 : player.crouch > 0.5 ? 1.35 : 2.6) * (sprint ? 1 : analog) * (player.pos.y < -0.6 ? 0.55 : 1);   // wading through the pool
+  if (BTM.me) { player.stamina = 100; player.exhausted = false; player.crouch = 0; }
+  const speed = BTM.me ? (moving && wantSprint ? 6.0 : 3.2 * analog) : (sprint ? 5.3 : player.crouch > 0.5 ? 1.35 : 2.6) * (sprint ? 1 : analog) * (player.pos.y < -0.6 ? 0.55 : 1);   // wading through the pool
   player.pace = sprint ? 5.3 : 2.6;
   if (moving) {
     const a = player.yaw;
     const fx = -Math.sin(a), fz = -Math.cos(a), rx = Math.cos(a), rz = -Math.sin(a);
     let mx = fx * fwdIn + rx * sideIn, mz = fz * fwdIn + rz * sideIn; const ml = Math.hypot(mx, mz);
     player.pos.x += mx / ml * speed * dt; player.pos.z += mz / ml * speed * dt;
-    noise(sprint ? 20 : player.crouch > 0.5 ? 0 : 7);
+    if (!BTM.me) noise(sprint ? 20 : player.crouch > 0.5 ? 0 : 7);
     stepPhase += dt * speed * 1.9;
     if (Math.floor(stepPhase / Math.PI) !== updatePlayer.ls) {
       updatePlayer.ls = Math.floor(stepPhase / Math.PI);
       const basement = player.pos.y < 1;
-      if (onMetal(player.pos)) play('mstep', { vol: sprint ? 1.0 : player.crouch > 0.5 ? 0.15 : 0.55, rate: rand(0.92, 1.08), lp: player.crouch > 0.5 ? 1800 : 0 });
+      if (BTM.me) { play('step', { vol: 0.9, rate: rand(0.5, 0.58), lp: 1500 }); burst({ freq: 70, q: 1, dur: 0.2, vol: 0.2 }); }
+      else if (onMetal(player.pos)) play('mstep', { vol: sprint ? 1.0 : player.crouch > 0.5 ? 0.15 : 0.55, rate: rand(0.92, 1.08), lp: player.crouch > 0.5 ? 1800 : 0 });
       else if (LEVEL === 6) { play('step', { vol: sprint ? 0.55 : player.crouch > 0.5 ? 0.06 : 0.22, rate: rand(0.7, 0.85), lp: 900 }); burst({ freq: 900, q: 0.7, dur: 0.12, vol: (sprint ? 0.06 : 0.03) }); }   // squelch of wet carpet
       else if (LEVEL === 2) { play('step', { vol: sprint ? 0.5 : player.crouch > 0.5 ? 0.08 : 0.25, rate: rand(1.05, 1.25), lp: 2500 });
         burst({ freq: 1500, q: 0.6, dur: 0.22, vol: (player.pos.y < -0.6 ? 0.28 : 0.07) * (player.crouch > 0.5 ? 0.3 : 1) }); }
@@ -5139,13 +6014,13 @@ function updatePlayer(dt, t) {
   // camera
   const bobA = moving ? (sprint ? 0.07 : 0.035) : 0;
   player.bob += dt * (sprint ? 13 : 8);
-  const eye = EYE - player.crouch * 0.65;
+  const eye = BTM.me ? 1.95 : EYE - player.crouch * 0.65;
   camera.position.set(player.pos.x, player.pos.y + eye + Math.sin(player.bob) * bobA, player.pos.z);
   if (shakeT > 0) { shakeT -= dt; const k = shakeT * 0.12; camera.position.x += rand(-k, k); camera.position.y += rand(-k, k); camera.position.z += rand(-k, k); }
   camera.rotation.set(0, 0, 0); camera.rotateY(player.yaw); camera.rotateX(player.pitch);
   camera.rotateZ(Math.sin(player.bob * 0.5) * bobA * 0.15);
   // flashlight
-  if (player.light) player.battery -= dt * 0.28;
+  if (player.light && !BTM.me) player.battery -= dt * 0.36;
   player.battery = clamp(player.battery, 0, 100);
   let I = player.light && player.battery > 0 ? (LOW ? 10 : MED ? 9 : 22) : 0;
   if (player.light && player.battery < 18 && Math.random() < 0.08) I *= 0.15;
@@ -5165,6 +6040,7 @@ function updatePlayer(dt, t) {
   const rt = inside ? (L.regions[L.grid[f][j][i]] || {}).type : null;
   const locTxt = inside ? `${regionNames[rt] || ''}<small>${L.floorNames[f]}</small>` : 'Outside';
   if ($('loc').dataset.v !== locTxt) { $('loc').innerHTML = locTxt; $('loc').dataset.v = locTxt; }
+  if (BTM.me) { lookItem = null; nearExit = false; if ($('prompt').textContent) $('prompt').textContent = ''; return; }
   // interaction target
   lookItem = null; let bestA = 0.94;
   const look = new THREE.Vector3(); camera.getWorldDirection(look);
@@ -5279,6 +6155,7 @@ function tick() {
   const t = clock.elapsedTime;
   if (!L) return;
   if (started && MP.on) { netTick(span); updateRemotes(span); }
+  else if (started && BTM.solo) updateRemotes(span);
   if (started && MP.on && !((locked || !player.alive) && !reading)) {
     // paused or reading a note in multiplayer: the others are still playing, and so is it
     for (let k = 0; k < nSub; k++) { noiseLevel = Math.max(0, noiseLevel - dt * 30); updateMonster(dt, t); }
@@ -5291,9 +6168,10 @@ function tick() {
       noiseLevel = Math.max(0, noiseLevel - dt * 30);
       updatePlayer(dt, t);
       updateMonster(dt, t);
-      if (player.alive) updateScares(dt);
+      if (player.alive && !BTM.me) updateScares(dt);
     }
-    ambT -= dt; if (ambT < 0) { ambT = rand(6, 16); ambientEvent(); }
+    ambT -= dt; if (ambT < 0) { ambT = rand(4, 10); ambientEvent(); }
+    updateFear(span);
     heartT -= dt;
     if (monsterNear < 16 && heartT < 0 && player.alive) { heartbeat(); heartT = 0.35 + monsterNear / 16 * 0.7; }
     if (heartGain) heartGain.gain.value = monsterNear < 16 ? (1 - monsterNear / 16) * 0.8 : 0;
@@ -5316,6 +6194,7 @@ function tick() {
   if (LEVEL === 4) storeUpdate(dt, t);
   if (LEVEL === 5) forestUpdate(dt, t);
   if (LEVEL === 6) bkUpdate(dt, t);
+  if (LEVEL === 7) catUpdate(dt, t);
   lampT -= dt; updateLamps(t);
   updateListener();
   updateFloors();
@@ -5326,13 +6205,14 @@ function tick() {
 window.claude?.hot?.snapshot?.(() => started ? { p: [player.pos.x, player.pos.y, player.pos.z], c: items.filter(i => i.taken).map(i => items.indexOf(i)) } : {});
 
 load().then(() => {
+  dreadSetup();
   const d = window.claude?.hot?.data;
   if (d && d.p) { player.pos.set(...d.p); for (const k of d.c || []) { items[k].taken = true; items[k].obj.visible = false; if (items[k].kind === 'card') player.cards++; } updateObjectives(); }
   tick();
 }).catch(e => { $('loadtxt').textContent = 'Could not load the level: ' + e.message; console.error(e); });
 
 // test hook (harmless in normal play)
-window.__dbg = { BKR, FOREST, MALL, STORE, mallShift, get exitOpen() { return exitOpen; }, player, M, items, keys, tablet, toggleTablet, get deathT() { return AC && deathAudio0 != null ? AC.currentTime - deathAudio0 : null; }, get scareReturns() { return scareReturns; }, startScare: () => startScare(), get scare() { return scareState; }, setScareT: v => { scareT = v; }, setLocked: v => { locked = v; }, get voiceDb() { return voiceDb; }, get mic() { return !!mic; }, get musicGain() { return musicBus && musicBus.gain.value; }, sfxCount: () => Object.keys(SFX).length, get audio() { return AC && AC.state; }, get L() { return L; }, renderer, camera, scene, astar, cellOf, groundHeight, MP, remotes, toMenu, startGame, get started() { return started; }, Net };
+window.__dbg = { BKR, FOREST, MALL, STORE, mallShift, get exitOpen() { return exitOpen; }, player, M, items, keys, tablet, toggleTablet, get deathT() { return AC && deathAudio0 != null ? AC.currentTime - deathAudio0 : null; }, get scareReturns() { return scareReturns; }, startScare: () => startScare(), get scare() { return scareState; }, setScareT: v => { scareT = v; }, setLocked: v => { locked = v; }, get voiceDb() { return voiceDb; }, get mic() { return !!mic; }, get musicGain() { return musicBus && musicBus.gain.value; }, sfxCount: () => Object.keys(SFX).length, get audio() { return AC && AC.state; }, get L() { return L; }, renderer, camera, scene, astar, cellOf, groundHeight, MP, remotes, toMenu, startGame, get started() { return started; }, Net, BTM, btmBegin, btmRoar, btmSeek, setMode, scareType: t => startScareDread(t, camera.position.clone(), lookDir()), get fearV() { return fearV; } };
 
 </script>
 </body>
