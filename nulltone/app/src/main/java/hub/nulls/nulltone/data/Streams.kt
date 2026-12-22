@@ -18,7 +18,11 @@ import java.util.concurrent.ConcurrentHashMap
 const val WEB_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
 
 enum class Quality(val label: String, val detail: String) {
-    High("High", "Up to 160 kbps"), Balanced("Balanced", "Around 128 kbps"), Saver("Data saver", "Around 50 kbps")
+    /** For downloads only: YouTube's best, re-encoded. */
+    Kbps320("320 kbps", "Converted from YouTube's best. Bigger files, but no extra detail"),
+    High("High", "YouTube's best, up to 160 kbps"), Balanced("Balanced", "Around 128 kbps"), Saver("Data saver", "Around 50 kbps");
+
+    companion object { val streaming = entries - Kbps320 }
 }
 
 data class AudioSource(val url: String, val itag: Int, val kbps: Int, val codec: String, val expiresAt: Long)
@@ -87,7 +91,7 @@ class Streams(private val http: OkHttpClient) {
 
     companion object {
         fun pick(all: List<AudioSource>, quality: Quality): AudioSource = when (quality) {
-            Quality.High -> all.maxBy { it.kbps }
+            Quality.High, Quality.Kbps320 -> all.maxBy { it.kbps }
             Quality.Balanced -> all.filter { it.kbps <= 135 }.maxByOrNull { it.kbps } ?: all.minBy { it.kbps }
             Quality.Saver -> all.minBy { it.kbps }
         }

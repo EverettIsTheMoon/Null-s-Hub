@@ -19,6 +19,8 @@ class LyricsRepo(private val dao: LibraryDao, val client: LyricsClient, private 
         val row = dao.lyrics(track.id)
         if (row != null && (row.pinned || !stale(row))) return row.loaded()
         val hit = try { client.find(track, settings.now.sources) } catch (e: java.io.IOException) { if (row != null) return row.loaded() else throw e }
+        // Finding nothing now is no reason to lose what was found before.
+        if (hit == null && row != null && row.raw.isNotBlank()) { dao.putLyrics(row.copy(fetchedAt = System.currentTimeMillis())); return row.loaded() }
         // An empty result is remembered too, so a song without lyrics isn't looked up on every play.
         val fresh = LyricsRow(track.id, hit?.raw.orEmpty(), hit?.source.orEmpty(), System.currentTimeMillis(), offsetMs = row?.offsetMs ?: 0)
         dao.putLyrics(fresh)
@@ -29,6 +31,7 @@ class LyricsRepo(private val dao: LibraryDao, val client: LyricsClient, private 
         val age = System.currentTimeMillis() - r.fetchedAt
         return when {
             r.raw.isBlank() -> age > TimeUnit.HOURS.toMillis(12)
+            r.fetchedAt == 0L -> true // The sources have changed since.
             !LyricsParser.isSynced(r.raw) -> age > TimeUnit.DAYS.toMillis(3) // Someone may have synced it since.
             else -> false
         }

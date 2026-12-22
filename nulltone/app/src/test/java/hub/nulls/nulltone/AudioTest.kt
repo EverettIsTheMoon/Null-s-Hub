@@ -77,6 +77,26 @@ class AudioTest {
         app.downloads.remove("local"); assertFalse(File(row.file!!).exists())
     } }
 
+    @Test fun downloadsKeepTheirLyrics() = MockWebServer().use { server -> runBlocking {
+        val app = App.instance; var up = true; var words = "[00:01.00]kept"
+        server.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = if (!up) MockResponse(500) else if (words.isEmpty()) MockResponse(404) else MockResponse(200, okhttp3.Headers.headersOf(), words) }
+        server.start(); val source = hub.nulls.nulltone.lyrics.LyricsSource("Test", "http://127.0.0.1:${server.port}/{title}", hub.nulls.nulltone.lyrics.SourceKind.Template)
+        app.settings.edit { it.copy(sources = listOf(source)) }
+        app.db.remember(track); app.db.setDownload("local", DownloadState.Done, "x", 1); app.db.remember(track.copy(id = "streamed"))
+        assertEquals(listOf("local"), app.db.downloadsWithoutLyrics().map { it.id })
+        up = false; try { app.lyrics.load(track); fail() } catch (_: java.io.IOException) {}
+        // The pretend phone starts out with no connection.
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java); val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        org.robolectric.Shadows.shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET); org.robolectric.Shadows.shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+        up = true; app.downloads.fillLyrics(); assertTrue("found on a later try", app.db.downloadsWithoutLyrics().isEmpty())
+        app.lyrics.load(track.copy(id = "streamed"))
+
+        app.lyrics.sourcesChanged(); assertNull(app.db.lyrics("streamed")); assertEquals("[00:01.00]kept", app.db.lyrics("local")!!.raw)
+        up = false; assertEquals("kept", app.lyrics.load(track).lyrics!!.lines[0].text)
+        up = true; words = ""; assertEquals("kept", app.lyrics.load(track).lyrics!!.lines[0].text)
+        app.lyrics.sourcesChanged(); words = "[00:02.00]newer"; assertEquals("newer", app.lyrics.load(track).lyrics!!.lines[0].text)
+    } }
+
     @Test fun downloadsARealSong() = runBlocking {
         assumeTrue(System.getenv("NULLTONE_LIVE") == "1")
         val app = App.instance; val t = Track("UE1Vl6IY5qQ", "Balboa", listOf(ArtistRef("Spilly Cave")), album = "Sixty-Four", durationSec = 158)

@@ -23,6 +23,7 @@ import hub.nulls.nulltone.app
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,14 +88,30 @@ class Downloads(private val app: App) {
                     if (source.itag != itag) { out.setLength(0); total = -1 }
                 }
             }
+            if (app.settings.now.downloadQuality == Quality.Kbps320) {
+                val better = File(folder, "${t.id}.320")
+                try { Convert.to320(part, better); if (!better.renameTo(part)) throw IOException("Couldn't save the file")
+                } catch (e: IOException) { android.util.Log.w("Nulltone", "Conversion failed", e); app.player.say("${t.title} is saved in its original quality. This phone couldn't convert it.") } finally { better.delete() }
+            }
             val done = File(folder, "${t.id}.audio")
             if (!part.renameTo(done)) throw IOException("Couldn't save the file")
             // It may have been cancelled while the last piece arrived.
             if (app.db.row(t.id)?.download == DownloadState.Queued) app.db.setDownload(t.id, DownloadState.Done, done.path, done.length()) else done.delete()
         } finally { live.update { it - t.id } }
         // So the words and cover are there offline too. Neither is worth failing over.
-        try { app.lyrics.load(t) } catch (_: IOException) {}
+        saveLyrics(t)
         coil3.SingletonImageLoader.get(app).execute(coil3.request.ImageRequest.Builder(app).data(artAt(t.art, 720)).build())
+    }
+
+    private suspend fun saveLyrics(t: Track): Boolean {
+        repeat(3) { n -> try { app.lyrics.load(t); return true } catch (_: IOException) { delay(1500L * (n + 1)) } }
+        return false
+    }
+
+    /** Finds lyrics for downloads that are missing them, such as when a server was down at the time. */
+    suspend fun fillLyrics() {
+        var misses = 0
+        for (r in app.db.downloadsWithoutLyrics()) { if (!app.online()) return; if (saveLyrics(r.toTrack())) misses = 0 else if (++misses == 3) return }
     }
 
     private companion object { const val CHUNK = 1024 * 1024L }

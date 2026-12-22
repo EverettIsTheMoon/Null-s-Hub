@@ -147,8 +147,8 @@ class ScreensTest {
 
     @Test fun qualityIsEasyToFind() {
         tap("Settings"); assertTrue(shown("Audio quality")); assertTrue(shown("Download quality"))
-        tap("On Wi-Fi"); tap("Data saver"); assertEquals(Quality.Saver, app.settings.now.wifiQuality)
-        tap("Download quality"); tap("Balanced", 1) // The first is the mobile data setting behind the menu.
+        tap("On Wi-Fi"); assertEquals("streaming never claims 320", 1, ui.onAllNodesWithText("320 kbps").fetchSemanticsNodes().size); tap("Data saver"); assertEquals(Quality.Saver, app.settings.now.wifiQuality)
+        tap("Download quality"); tap("Balanced")
         assertEquals(Quality.Balanced, app.settings.now.downloadQuality)
     }
 

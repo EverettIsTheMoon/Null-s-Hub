@@ -21,8 +21,8 @@ data class Accent(val hue: Float, val vivid: Float = .8f)
 data class Prefs(
     val theme: ThemeMode = ThemeMode.System,
     val wifiQuality: Quality = Quality.High,
-    val mobileQuality: Quality = Quality.Balanced,
-    val downloadQuality: Quality = Quality.High,
+    val mobileQuality: Quality = Quality.High,
+    val downloadQuality: Quality = Quality.Kbps320,
     val downloadOnWifiOnly: Boolean = true,
     val autoRadio: Boolean = true,
     val skipSilence: Boolean = false,

@@ -238,6 +238,7 @@ fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () ->
 fun SongListScreen(kind: String, onBack: () -> Unit) {
     val ui = LocalUi.current; val db = ui.app.db; val scope = rememberCoroutineScope()
     val rows by remember(kind) { when (kind) { "liked" -> db.liked(); "downloads" -> db.downloads(); else -> db.recent(200) } }.collectAsStateWithLifecycle(null)
+    val worded by remember { db.idsWithLyrics() }.collectAsStateWithLifecycle(emptyList()); val lyricIds = remember(worded) { worded.toHashSet() }
     val progress by ui.app.downloads.progress.collectAsStateWithLifecycle()
     val title = when (kind) { "liked" -> "Liked songs"; "downloads" -> "Downloads"; else -> "Recently played" }
     val all = rows ?: return
@@ -264,8 +265,8 @@ fun SongListScreen(kind: String, onBack: () -> Unit) {
             }
             items(all, key = { it.id }) { r ->
                 val t = remember(r) { r.toTrack() }
-                if (kind != "downloads" || r.download == DownloadState.Done) TrackRow(t, { ui.player.play(tracks, tracks.indexOfFirst { it.id == t.id }) }, Modifier.animateItem())
-                else TrackRow(t, {}, Modifier.animateItem(), subtitle = if (r.download == DownloadState.Failed) "Didn't download" else if (r.id in progress) "Downloading" else "Waiting", trailing = {
+                if (kind != "downloads" || r.download == DownloadState.Done) TrackRow(t, { ui.player.play(tracks, tracks.indexOfFirst { it.id == t.id }) }, Modifier.animateItem(), subtitle = if (kind == "downloads" && t.id in lyricIds) "Lyrics saved • ${t.artistLine}" else t.artistLine)
+                else TrackRow(t, {}, Modifier.animateItem(), subtitle = if (r.download == DownloadState.Failed) "Didn't download" else if ((progress[r.id] ?: 0f) >= 1f) "Finishing" else if (r.id in progress) "Downloading" else "Waiting", trailing = {
                     progress[r.id]?.let { CircularProgressIndicator({ it }, Modifier.size(22.dp), strokeWidth = 3.dp) }
                     IconButton({ scope.launch { ui.app.downloads.remove(r.id) } }) { Icon(Icons.Rounded.Close, "Cancel ${r.title}") }
                 })

@@ -92,6 +92,7 @@ class UiState : ViewModel() {
 
     init {
         player.connect(); accountChanged()
+        app.scope.launch { app.downloads.fillLyrics() }
         viewModelScope.launch { app.session.expired.collectLatest { if (it) { library = null; player.say("Your Google sign-in has ended. Sign in again from Settings.") } } }
         viewModelScope.launch { app.db.likedIds().collectLatest { likedIds = it.toSet() } }
         viewModelScope.launch {

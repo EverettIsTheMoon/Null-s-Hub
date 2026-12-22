@@ -142,7 +142,12 @@ abstract class LibraryDao {
     @Query("SELECT * FROM lyrics WHERE trackId=:id") abstract suspend fun lyrics(id: String): LyricsRow?
     @Upsert abstract suspend fun putLyrics(row: LyricsRow)
     @Query("DELETE FROM lyrics WHERE trackId=:id") abstract suspend fun dropLyrics(id: String)
-    @Query("DELETE FROM lyrics WHERE pinned=0 AND offsetMs=0") abstract suspend fun dropFetchedLyrics()
+    @Query("DELETE FROM lyrics WHERE pinned=0 AND offsetMs=0 AND trackId NOT IN (SELECT id FROM tracks WHERE download='Done')") protected abstract suspend fun dropUnkept()
+    @Query("UPDATE lyrics SET fetchedAt=0 WHERE pinned=0 AND offsetMs=0") protected abstract suspend fun ageRest()
+    /** Looks everything up afresh, but downloads hold on to what they have until something replaces it. */
+    @Transaction open suspend fun dropFetchedLyrics() { dropUnkept(); ageRest() }
+    @Query("SELECT * FROM tracks WHERE download='Done' AND id NOT IN (SELECT trackId FROM lyrics WHERE raw!='')") abstract suspend fun downloadsWithoutLyrics(): List<TrackRow>
+    @Query("SELECT trackId FROM lyrics WHERE raw!=''") abstract fun idsWithLyrics(): Flow<List<String>>
 
     @Upsert abstract suspend fun putSearch(row: SearchRow)
     @Query("DELETE FROM searches WHERE `query`=:q") abstract suspend fun dropSearch(q: String)
