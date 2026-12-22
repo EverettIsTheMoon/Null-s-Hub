@@ -49,7 +49,9 @@ class AudioStore(private val app: App) {
         val id = spec.uri.lastPathSegment!!
         val prefs = app.settings.now
         val quality = if (app.onMeteredNetwork()) prefs.mobileQuality else prefs.wifiQuality
-        val pinned = if (cache.getCachedBytes(id, 0, C.LENGTH_UNSET.toLong()) > 0) formats.getInt(id, -1).takeIf { it != -1 } else null
+        // Once a song has begun, every later piece must be in the same format, even if the network and so the preferred quality has changed.
+        val begun = spec.position > 0 || cache.getCachedBytes(id, 0, C.LENGTH_UNSET.toLong()) > 0
+        val pinned = if (begun) formats.getInt(id, -1).takeIf { it != -1 } else null
         val source = app.streams.resolve(id, quality, pinned)
         if (source.itag != pinned) {
             // Started a different format than the cached one: the old bytes are useless now.

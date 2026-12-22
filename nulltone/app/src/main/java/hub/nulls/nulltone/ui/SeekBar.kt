@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import hub.nulls.nulltone.lyrics.Lyrics
+import kotlinx.coroutines.delay
 
 /** Where singing happens, as pairs of start and end times. */
 fun sungSpans(l: Lyrics?): List<LongRange> {
@@ -42,7 +43,7 @@ fun sungSpans(l: Lyrics?): List<LongRange> {
  * While dragging, it shows the words you'd land on.
  */
 @Composable
-fun SeekBar(position: () -> Long, durationMs: Long, lyrics: Lyrics?, offsetMs: Int, tint: Tint, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun SeekBar(position: () -> Long, playing: Boolean, durationMs: Long, lyrics: Lyrics?, offsetMs: Int, tint: Tint, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
     val spans = remember(lyrics) { sungSpans(lyrics) }
     val haptic = LocalHapticFeedback.current
     var drag by remember { mutableStateOf<Float?>(null) }
@@ -52,12 +53,16 @@ fun SeekBar(position: () -> Long, durationMs: Long, lyrics: Lyrics?, offsetMs: I
     val seek by rememberUpdatedState(onSeek)
     val grow by animateFloatAsState(if (drag != null) 1f else 0f, spring(dampingRatio = .6f, stiffness = 500f), label = "grow")
 
+    // The player doesn't announce its position, so ask. The bar moves a few pixels a second; ten looks is plenty.
+    var now by remember { mutableLongStateOf(position()) }
+    LaunchedEffect(playing) { while (true) { now = position(); delay(if (playing) 100 else 300) } }
+
     fun shown(): Long {
         drag?.let { return (it * duration).toLong() }
         settling?.let { (target, until) ->
-            if (System.currentTimeMillis() < until && kotlin.math.abs(position() - target) > 1500) return target
+            if (System.currentTimeMillis() < until && kotlin.math.abs(now - target) > 1500) return target
         }
-        return position().coerceIn(0, duration)
+        return now.coerceIn(0, duration)
     }
     val seconds by remember { derivedStateOf { shown() / 1000 } }
     val words by remember(lyrics, offsetMs) { derivedStateOf {

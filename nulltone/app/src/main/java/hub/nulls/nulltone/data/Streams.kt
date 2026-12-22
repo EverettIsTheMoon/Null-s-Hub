@@ -42,6 +42,9 @@ class Streams(private val http: OkHttpClient) {
         return sources.firstOrNull { it.itag == pinnedItag } ?: pick(sources, quality)
     }
 
+    /** For tests: links that didn't come from YouTube. */
+    internal fun put(id: String, sources: List<AudioSource>) { cache[id] = sources }
+
     fun forget(id: String) { cache.remove(id) }
 
     private fun load(id: String): List<AudioSource> {

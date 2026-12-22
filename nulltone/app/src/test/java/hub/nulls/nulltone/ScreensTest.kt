@@ -1,0 +1,141 @@
+package hub.nulls.nulltone
+
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.media3.common.util.UnstableApi
+import hub.nulls.nulltone.data.*
+import hub.nulls.nulltone.lyrics.Line
+import hub.nulls.nulltone.lyrics.LyricsParser
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Drives the real screens. With NULLTONE_LIVE=1 they also load real pages; pictures land in build/shots. */
+@UnstableApi
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = App::class, qualifiers = "w411dp-h891dp-xhdpi")
+class ScreensTest {
+    private val fake = FakePlayer()
+    private val art = "https://yt3.googleusercontent.com/We6OxRKOQSVQ8OHLuUvALHgbiiDiAQ7WwksaIQCl16K2IpbRov_jRDSAgbRwt5xfWsyvysTKERkN5gwJ=w544-h544-l90-rj"
+    private val cave = listOf(ArtistRef("Spilly Cave", "UCh0RKLTKbBM00745qtoN35A"))
+    private val songs = listOf("UE1Vl6IY5qQ" to "Balboa", "NCd9arfglBk" to "Archfiend", "mR6A6wjSD1U" to "Deceiver", "o0oF4qL4ErE" to "Ass 2", "KcS-4hlku9o" to "Mancer")
+        .map { (id, t) -> Track(id, t, cave, "Sixty-Four", "MPREb_RfjCV47rBM6", 158, art) }
+    private val lines = List(24) { Line(it * 5000L, if (it % 8 == 7) "" else "This is line number $it") }
+    private val live = System.getenv("NULLTONE_LIVE") == "1"
+    private val app get() = App.instance
+
+    /** Before the app opens, so it never goes looking for the real playback service. */
+    @get:Rule(order = 0) val setUp = object : org.junit.rules.ExternalResource() { override fun before() { app.player.attach(fake) } }
+    @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
+
+    @Before fun start() {
+        ui.mainClock.autoAdvance = false
+        runBlocking { app.db.putLyrics(LyricsRow(songs[0].id, LyricsParser.toLrc(lines), "LRCLIB", System.currentTimeMillis(), pinned = true)) }
+        pass(500)
+    }
+
+    /** Lets real work (network, disk) and animations both move along. */
+    private fun pass(ms: Long) { repeat((ms / 100).toInt().coerceAtLeast(1)) { Thread.sleep(15); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); ui.mainClock.advanceTimeBy(100) } }
+    private fun until(what: String, seconds: Int = 25, ok: () -> Boolean) { val end = System.currentTimeMillis() + seconds * 1000; while (!ok()) { if (System.currentTimeMillis() > end) { shot("failed"); fail("Never saw: $what") }; pass(100) } }
+    private fun shown(t: String, part: Boolean = false) = ui.onAllNodes(hasText(t, part) or hasContentDescription(t, part)).fetchSemanticsNodes().isNotEmpty()
+    private fun tap(t: String, i: Int = 0) { until("$t to tap") { shown(t) }; ui.onAllNodes((hasText(t) or hasContentDescription(t)))[i].performClick(); pass(700) }
+    private fun shot(name: String) {
+        if (!live) return
+        repeat(25) { Thread.sleep(60); pass(100) }
+        val f = File("build/shots").apply { mkdirs() }.resolve("$name.png")
+        val v = ui.activity.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        ui.runOnUiThread {
+            val c = android.graphics.Canvas(b); v.draw(c)
+            org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView?.let { d -> c.drawColor(0x66000000); c.translate((v.width - d.width) / 2f, (v.height - d.height) / 2f); d.draw(c) }
+        }; f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+    private fun play() { ui.runOnUiThread { app.player.play(songs) }; pass(800) }
+
+    @Test fun playerFollowsTheLyrics() {
+        play(); assertTrue(shown("Balboa"))
+        fake.at = 10_500; pass(600); assertTrue("mini player shows the current line", shown("This is line number 2"))
+        ui.runOnUiThread { }; ui.onAllNodesWithText("Balboa")[0].performClick(); pass(1500)
+        until("the full player") { shown("Show Lyrics") }; shot("player")
+        assertTrue("clock moves by itself", shown("0:10")); fake.at = 61_000; pass(500); assertTrue(shown("1:01"))
+        tap("Show Lyrics"); pass(1500); shot("lyrics")
+        ui.onNodeWithText("This is line number 13").performClick(); pass(600); assertEquals(65_000, fake.at)
+    }
+
+    @Test fun draggingTheSeekBarShowsTheWords() {
+        play(); ui.onAllNodesWithText("Balboa")[0].performClick(); pass(1500)
+        ui.onNodeWithContentDescription("Position").performTouchInput { down(centerLeft); moveTo(percentOffset(.2f, .5f)); moveTo(percentOffset(.4f, .5f)) }
+        pass(500); assertEquals("nothing jumps while dragging", 0, fake.at); assertTrue(shown("This is line number 12")); shot("drag")
+        ui.onNodeWithContentDescription("Position").performTouchInput { up() }; pass(400)
+        assertEquals(63_200f, fake.at.toFloat(), 900f)
+    }
+
+    @Test fun queueCanBeReorderedShuffledAndTrimmed() {
+        play(); ui.onAllNodesWithText("Balboa")[0].performClick(); pass(1500); tap("Show Up next"); pass(1000); shot("queue")
+        val titles = { app.player.queue.map { it.track.title } }
+        ui.onAllNodesWithContentDescription("Drag to reorder", useUnmergedTree = true)[3].performTouchInput { down(center) }
+        repeat(12) { ui.onAllNodes(isRoot())[0].performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f, -21f)) }; pass(100) }; shot("queue-drag")
+        ui.onAllNodes(isRoot())[0].performTouchInput { up() }; pass(800)
+        assertTrue("moved up: ${titles()}", titles().indexOf("Ass 2") < 3); assertEquals(5, titles().size)
+        val before = titles()
+        tap("Shuffle"); assertEquals("Balboa", titles()[0]); assertEquals(before.toSet(), titles().toSet())
+        tap("Turn shuffle off"); assertEquals(before, titles())
+        tap("Remove Deceiver"); assertFalse("Deceiver" in titles())
+        tap("Clear"); assertEquals(listOf("Balboa"), titles())
+    }
+
+    @Test fun tappingAlongMakesSyncedLyrics() {
+        play(); fake.at = 0; ui.onAllNodesWithText("Balboa")[0].performClick(); pass(1500); tap("Show Lyrics"); tap("Lyrics options"); pass(800); shot("lyrics-options")
+        tap("Edit or re-sync"); pass(1500); shot("sync")
+        until("the editor") { shown("Tap along") }; tap("Edit words")
+        ui.onNode(hasSetTextAction()).performTextReplacement("Alpha\nBeta\nGamma"); pass(300); tap("Start tapping")
+        for (ms in listOf(1000L, 2500L, 4000L)) { fake.at = ms; ui.onNodeWithText("Tap when this line starts").performTouchInput { down(center) }; pass(200); ui.onAllNodes(isRoot())[0].performTouchInput { up() }; pass(200) }
+        until("all lines timed") { shown("Publish") }; shot("synced")
+        tap("Publish"); assertTrue(shown("Publish for everyone")); shot("publish"); tap("Cancel")
+        tap("Save"); pass(500)
+        val saved = runBlocking { app.lyrics.load(songs[0]) }
+        assertEquals(listOf(1000L, 2500L, 4000L), saved.lyrics!!.lines.map { it.startMs }); assertTrue(saved.pinned)
+    }
+
+    @Test fun libraryKeepsPlaylistsAndLikes() {
+        runBlocking { app.db.like(songs[1], true) }
+        // Made directly: Robolectric never settles while any text field is open in a dialog, even a bare Material one.
+        val id = runBlocking { app.db.addPlaylist(PlaylistRow(name = "Road trip", createdAt = 1)) }
+        tap("Library"); tap("Road trip"); until("empty playlist") { shown("This playlist is empty") }
+        assertEquals(3, runBlocking { app.db.addTo(id, songs.take(3)) }); until("songs") { shown("Deceiver") }; shot("playlist")
+        tap("Back"); until("library") { shown("Road trip") }; shot("library"); tap("Liked songs"); until("liked song") { shown("Archfiend") }
+    }
+
+    @Test fun songMenuDoesWhatItSays() {
+        play(); runBlocking { app.db.like(songs[4], true) }; tap("Library"); tap("Liked songs"); until("song") { shown("Mancer") }
+        tap("Options for Mancer"); pass(600); shot("menu"); tap("Play next"); assertEquals("Mancer", app.player.queue[1].track.title)
+    }
+
+    @Test fun lyricsSourcesAndSettings() {
+        tap("Settings"); shot("settings"); tap("Lyrics sources"); until("sources") { shown("LRCLIB") }
+        ui.onNode(hasSetTextAction()).performTextInput("https://example.com/find?song={title}&by={artist}"); pass(200); tap("Check and add"); until("added") { shown("example.com") }
+        assertEquals("example.com", app.settings.now.sources[0].name); shot("sources")
+        tap("Remove example.com"); assertFalse(app.settings.now.sources.any { it.name == "example.com" })
+    }
+
+    @Test @Config(qualifiers = "+night") fun darkHome() { if (live) { until("home") { shown("See all") }; repeat(20) { Thread.sleep(150); pass(100) }; shot("home-dark") } }
+
+    @Test fun searchAlbumArtist() {
+        if (!live) return
+        until("home") { shown("See all") }; shot("home")
+        tap("Search"); ui.onNode(hasSetTextAction()).performTextInput("spilly cave"); until("suggestions") { shown("Edit spilly", true) || ui.onAllNodesWithContentDescription("Edit", substring = true).fetchSemanticsNodes().isNotEmpty() }; shot("suggest")
+        ui.onNode(hasSetTextAction()).performImeAction(); until("results") { shown("Artist •", true) }; shot("search")
+        tap("Albums"); until("album") { shown("Sixty-Four") }; tap("Sixty-Four"); until("album page") { shown("Eschatology") || shown("Overture") }; shot("album")
+        tap("Spilly Cave"); until("artist page") { shown("Follow") }; shot("artist")
+    }
+}

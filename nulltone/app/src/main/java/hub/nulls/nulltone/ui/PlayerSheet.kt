@@ -144,7 +144,6 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, onLyricsOptions:
                     val to = if (abs(v) > 900f) (if (v < 0) 1f else 0f) else if (open.value > .5f) 1f else 0f
                     scope.launch { settle(to, -v / travel) }
                 })
-                .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open player", enabled = !isOpen) { scope.launch { settle(1f) } }
         ) {
             val showFull by remember { derivedStateOf { open.value > .02f } }
             val showMini by remember { derivedStateOf { open.value < .5f } }
@@ -160,7 +159,7 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, onLyricsOptions:
                 val headerH = if (wide) 0.dp else 72.dp
                 if (pane != Pane.Art || shift.isRunning) Column(
                     Modifier.offset { androidx.compose.ui.unit.IntOffset(0, stageTop.roundToInt()) }
-                        .width(with(density) { stageW.toDp() }).height(with(density) { (stageBottom - stageTop).toDp() })
+                        .width(with(density) { stageW.toDp() }).height(with(density) { (stageBottom - stageTop).toDp() } + if (wide) 0.dp else 60.dp) // The title moves up here, freeing its row.
                         .graphicsLayer { alpha = ((shift.value - .4f) / .6f).coerceIn(0f, 1f); translationY = (1 - shift.value) * px(40.dp) }
                 ) {
                     if (!wide) Row(Modifier.fillMaxWidth().height(headerH).padding(start = 94.dp, end = 12.dp), verticalAlignment = Alignment.Top) {
@@ -181,7 +180,7 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, onLyricsOptions:
                         .graphicsLayer { if (!wide) alpha = (1 - shift.value * 2).coerceIn(0f, 1f) }, verticalAlignment = Alignment.CenterVertically) {
                         if (wide || pane == Pane.Art) { Names(track, tint, Modifier.weight(1f)); LikeButton(track, tint) }
                     }
-                    SeekBar({ player.positionMs }, player.durationMs, lyrics, offset, tint, player::seekTo, Modifier.padding(horizontal = 24.dp))
+                    SeekBar({ player.positionMs }, player.playing, player.durationMs, lyrics, offset, tint, player::seekTo, Modifier.padding(horizontal = 24.dp))
                     Transport(tint, Modifier.padding(top = 6.dp))
                     Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         PaneTab("Lyrics", Icons.Rounded.Lyrics, pane == Pane.Lyrics, tint, Modifier.weight(1f)) { pane = if (pane == Pane.Lyrics) Pane.Art else Pane.Lyrics }
@@ -232,7 +231,8 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, onLyricsOptions:
             }
 
             if (showMini) MiniContent(track, lyrics, offset, tint, Modifier.offset { androidx.compose.ui.unit.IntOffset(mini.left.roundToInt(), mini.top.roundToInt()) }
-                .width(with(density) { mini.width.toDp() }).height(MiniHeight).graphicsLayer { alpha = (1 - open.value * 3).coerceIn(0f, 1f) })
+                .width(with(density) { mini.width.toDp() }).height(MiniHeight).graphicsLayer { alpha = (1 - open.value * 3).coerceIn(0f, 1f) }
+                .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open player", enabled = !isOpen) { scope.launch { settle(1f) } })
         }
     }
 }

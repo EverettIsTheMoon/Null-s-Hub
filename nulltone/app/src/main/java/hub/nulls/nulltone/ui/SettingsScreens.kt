@@ -117,8 +117,8 @@ fun SourcesScreen(onBack: () -> Unit) {
                         Text(s.name, style = MaterialTheme.typography.titleMedium)
                         Text(when (s.kind) { SourceKind.Lrclib -> s.url.removePrefix("https://"); SourceKind.Template -> s.url; SourceKind.YouTube -> "Built in, not synced" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    IconButton({ set { l -> l.toMutableList().apply { add(i - 1, removeAt(i)) } } }, enabled = i > 0) { Icon(Icons.Rounded.KeyboardArrowUp, "Try ${s.name} earlier") }
                     if (DEFAULT_SOURCES.none { it.id == s.id }) IconButton({ set { l -> l.filter { it.id != s.id } } }) { Icon(Icons.Rounded.DeleteOutline, "Remove ${s.name}") }
+                    IconButton({ set { l -> l.toMutableList().apply { add(i - 1, removeAt(i)) } } }, enabled = i > 0) { Icon(Icons.Rounded.KeyboardArrowUp, "Try ${s.name} earlier") }
                     Switch(s.enabled, { on -> set { l -> l.map { if (it.id == s.id) it.copy(enabled = on) else it } } }, Modifier.semantics { contentDescription = "Use ${s.name}" })
                 }
             }

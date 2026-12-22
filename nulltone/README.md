@@ -23,7 +23,7 @@ To sign with your own key, create `keystore.properties` here (it's git-ignored) 
 
 ```
 ./gradlew :app:testDebugUnitTest                   # offline
-NULLTONE_LIVE=1 ./gradlew :app:testDebugUnitTest   # also talks to YouTube Music and LRCLIB
+NULLTONE_LIVE=1 ./gradlew :app:testDebugUnitTest   # also uses YouTube Music and LRCLIB, and saves screenshots to app/build/shots
 ```
 
 ## How it's put together

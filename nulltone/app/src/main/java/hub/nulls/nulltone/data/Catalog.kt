@@ -73,7 +73,9 @@ class Catalog(private val http: OkHttpClient) {
     suspend fun search(query: String, filter: SearchFilter): SearchPage {
         val root = call("search") { put("query", query); filter.params?.let { put("params", it) } }
         val card = root.find("musicCardShelfRenderer")?.let(::topCard)
-        val rows = root.findAll("musicResponsiveListItemRenderer").mapNotNull { row(it) }.toList()
+        val rows = root.findAll("musicResponsiveListItemRenderer").mapNotNull { row(it) }
+            // Songs listed under an artist at the top leave out who they're by.
+            .map { if (it is SongEntry && it.track.artists.isEmpty() && card is ArtistEntry) SongEntry(it.track.copy(artists = listOf(ArtistRef(card.title, card.id)))) else it }.toList()
         return SearchPage((listOfNotNull(card) + rows).distinctBy { it.key }, if (filter.params == null) null else token(root))
     }
 

@@ -51,8 +51,8 @@ class Player(private val app: App) {
     val messages = said.asSharedFlow()
     fun say(text: String) { said.tryEmit(text) }
 
-    private var controller: MediaController? = null
-    private val waiting = mutableListOf<(MediaController) -> Unit>()
+    private var controller: M3Player? = null
+    private val waiting = mutableListOf<(M3Player) -> Unit>()
     private var uids = 0L
     private var sleepJob: Job? = null
 
@@ -64,17 +64,19 @@ class Player(private val app: App) {
             }).buildAsync()
         future.addListener({
             val c = runCatching { future.get() }.getOrNull() ?: return@addListener
-            controller = c
-            c.addListener(Mirror(c)); sync(c)
+            attach(c)
             if (c.mediaItemCount == 0 && waiting.isEmpty()) restore(c)
             waiting.forEach { it(c) }; waiting.clear()
         }, MoreExecutors.directExecutor())
     }
 
-    private fun with(block: (MediaController) -> Unit) { controller?.let(block) ?: run { waiting += block; connect() } }
+    /** Follows [c]. Tests pass a stand-in; the app always goes through [connect]. */
+    internal fun attach(c: M3Player) { controller = c; c.addListener(Mirror(c)); sync(c) }
+
+    private fun with(block: (M3Player) -> Unit) { controller?.let(block) ?: run { waiting += block; connect() } }
 
     /** Puts the last queue back, paused where it was left. */
-    private fun restore(c: MediaController) = app.scope.launch {
+    private fun restore(c: M3Player) = app.scope.launch {
         val saved = QueueSaver(app).load() ?: return@launch
         if (c.mediaItemCount == 0) { c.setMediaItems(saved.tracks.map { it.toMediaItem() }, saved.index, saved.positionMs); c.prepare() }
     }
@@ -137,7 +139,7 @@ class Player(private val app: App) {
     // --- Transport -------------------------------------------------------------------------
 
     fun toggle() = with { c -> if (c.isPlaying || (c.playWhenReady && c.playbackState == M3Player.STATE_BUFFERING)) c.pause() else resume(c) }
-    private fun resume(c: MediaController) {
+    private fun resume(c: M3Player) {
         if (c.playbackState == M3Player.STATE_IDLE) c.prepare()
         if (c.playbackState == M3Player.STATE_ENDED) c.seekToDefaultPosition(0)
         c.play()
@@ -190,7 +192,7 @@ class Player(private val app: App) {
         })
     }
 
-    private fun sync(c: MediaController) {
+    private fun sync(c: M3Player) {
         val old = queue
         val spare = old.groupByTo(HashMap()) { it.track.id }.mapValues { ArrayDeque(it.value) }
         // Reuse ids so rows keep their identity, and so animate, when the queue changes.
@@ -205,7 +207,7 @@ class Player(private val app: App) {
         repeat = c.repeatMode; speed = c.playbackParameters.speed
     }
 
-    private inner class Mirror(private val c: MediaController) : M3Player.Listener {
+    private inner class Mirror(private val c: M3Player) : M3Player.Listener {
         override fun onTimelineChanged(t: Timeline, reason: Int) { if (reason == M3Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) sync(c) else light() }
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             if (sleepAtTrackEnd && reason == M3Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) { c.pause(); sleepAtTrackEnd = false }

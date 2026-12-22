@@ -110,7 +110,8 @@ private fun SyncedLyrics(
     var following by remember(lines) { mutableStateOf(true) }
     var touched by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(lines) { while (true) { withFrameMillis { current = indexAt(now()) }; if (!playing) delay(60) } }
+    var clock by remember { mutableLongStateOf(now()) }
+    LaunchedEffect(lines, playing) { while (true) { clock = now(); current = indexAt(clock); delay(if (playing) 40 else 150) } }
 
     // Reading ahead stops the scroll following for a moment, then it picks up again.
     LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) { following = false; touched++ } } }
@@ -130,7 +131,7 @@ private fun SyncedLyrics(
             itemsIndexed(lines) { i, line ->
                 val active = i == current
                 val near by animateFloatAsState(if (active) 1f else 0f, spring(dampingRatio = .75f, stiffness = 260f), label = "line")
-                if (line.text.isBlank()) Interlude(active, { ((now() - line.startMs).toFloat() / (endOf(i) - line.startMs)).coerceIn(0f, 1f) }, long = endOf(i) - line.startMs > 3500 && i < lines.lastIndex, tint)
+                if (line.text.isBlank()) Interlude(active, { ((clock - line.startMs).toFloat() / (endOf(i) - line.startMs)).coerceIn(0f, 1f) }, long = endOf(i) - line.startMs > 3500 && i < lines.lastIndex, tint)
                 else {
                     val press = remember { MutableInteractionSource() }
                     Box(
@@ -145,7 +146,7 @@ private fun SyncedLyrics(
                     ) {
                         if (active && line.words.isNotEmpty()) {
                             var word by remember { mutableIntStateOf(0) }
-                            LaunchedEffect(line) { while (true) withFrameMillis { val t = now(); word = line.words.indexOfLast { it.startMs <= t } } }
+                            LaunchedEffect(line) { snapshotFlow { line.words.indexOfLast { it.startMs <= clock } }.collect { word = it } }
                             Text(buildAnnotatedString { line.words.forEachIndexed { n, w -> withStyle(SpanStyle(tint.ink.copy(alpha = if (n <= word) 1f else .4f))) { append(w.text) } } }, style = LyricStyle)
                         } else Text(line.text, style = LyricStyle, color = tint.ink)
                     }
