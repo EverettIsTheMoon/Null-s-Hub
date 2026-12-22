@@ -9,3 +9,14 @@ Made with Blender's Python module (`pip install bpy`, Blender 5.3).
 
 `kills.glb` is embedded in `index.html` (base64, `data-vfs="kills.glb"`), and the contents of `kills.json` are the `KINFO` constant there.
 The scripts write to a fixed working folder, set at the top of each.
+
+## The four newer kills
+
+Jaw Ripper, Heart Rip, Torn in Half and The Feast live in `anim2.py` (run by `anim.py`), and their extra parts (jaw, heart, guts, split body, teeth, wounds) in `more.py` (run by `build.py`).
+
+After `export.py`:
+
+- `slim.py` drops keyframes that carry no motion, so kills.glb goes from about 10 MB to under 5 MB.
+- `foot.py` measures the floor each kill needs; the game uses it to turn the kill away from walls.
+
+`hands.py` and `touch.py` are close-up checks of the hands.

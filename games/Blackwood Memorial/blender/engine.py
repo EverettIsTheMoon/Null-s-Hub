@@ -3,13 +3,13 @@ import bpy, math, random, json, sys, pickle
 from mathutils import Vector, Matrix, Quaternion, Euler
 DIR = '/tmp/claude-0/s/232548558242/scratchpad/blend/'
 bpy.ops.wm.open_mainfile(filepath=DIR + 'kills_base.blend')
-OB = bpy.data.objects; V, MA = OB['Victim'], OB['Monster']
+OB = bpy.data.objects; V, MA, GA = OB['Victim'], OB['Monster'], OB['Guts']
 for o_ in (V, MA):      # connected bones ignore their location keys, and the ragdoll needs them
     bpy.context.view_layer.objects.active = o_; bpy.ops.object.mode_set(mode='EDIT')
     for b_ in o_.data.edit_bones: b_.use_connect = False
     bpy.ops.object.mode_set(mode='OBJECT')
 VR_, MR_ = {b.name: b.matrix_local.copy() for b in V.data.bones}, {b.name: b.matrix_local.copy() for b in MA.data.bones}
-Vb, Mb = V.data.bones, MA.data.bones
+Vb, Mb, Gb = V.data.bones, MA.data.bones, GA.data.bones; GR_ = {b.name: b.matrix_local.copy() for b in Gb}
 R = math.radians; vec = lambda *a: Vector(a); I3 = Matrix.Identity(3)
 
 def ease(k, t):
@@ -94,6 +94,14 @@ class Doll:
         wa, wb = INVM[a] * s.free.get(a, 1), INVM[b] * s.free.get(b, 1)
         if wa + wb == 0: return
         d *= (L - t) / L * k / (wa + wb); s.p[a] += d * wa; s.p[b] -= d * wb
+    def split(s):
+        """torn apart at the waist: two bodies from here on. U and B are the ends that got torn"""
+        lo = {'P', 'PF', 'HL', 'HR'} | {a + x for a in 'KAT' for x in 'LR'}; P = s.parts(); s.is_split = True
+        s.c = [c for c in s.c if (c[0] in lo) == (c[1] in lo)]
+        for k, r, M, g in (('U', vec(0, 0, 1.12), P['chest'], ('N', 'NF', 'SL', 'SR')), ('B', vec(0, 0, 1.0), P['hips'], ('P', 'PF', 'HL', 'HR'))):
+            RAD[k] = .1 if k == 'U' else .11; INVM[k] = .8; s.p[k] = M @ r; s.q[k] = s.p[k] - (s.p[g[0]] - s.q[g[0]])
+            for b in g: L = (r - REST[b]).length; s.c.append((k, b, L, L, 1))
+    is_split = False
     def step(s, goals, pins=None, sub=5, g=9.8, damp=.985):
         """goals: name -> (target, muscle strength 0-1); pins: name -> target, exact"""
         pins = pins or {}; dt = 1 / 30 / sub; start = {k: s.p[k].copy() for k in pins}; s.free = {k: 0 for k in pins}
@@ -108,14 +116,14 @@ class Doll:
                 for c in s.c: s.solve(*c)
                 s.solve('N', 'H0', rd('N', 'H0') * .95, rd('N', 'H0') * s.neck_max, 1)
                 for a, b, lo, hi in s.neck: s.solve(a, b, rd(a, b) * (lo - .35 * s.neck_loose), rd(a, b) * (hi * s.neck_max + .3 * s.neck_loose), .5)
-                fr = (s.p['PF'] - s.p['P']).normalized(); up = (s.p['N'] - s.p['P']).normalized()
+                fr = (s.p['PF'] - s.p['P']).normalized(); up = (s.p['N'] - s.p['P']).normalized() if not s.is_split else (s.p['N'] - s.p['U']).normalized(); base_ = s.p['U'] - up * .15 if s.is_split else s.p['P']
                 for x, X in (('L', 1), ('R', -1)):
                     # knees bend forward only, elbows never fold through the back
                     m = (s.p['H' + x] + s.p['A' + x]) / 2; dd = (s.p['K' + x] - m).dot(fr)
                     if dd < .012: s.p['K' + x] += fr * (.012 - dd) * .7
                     for a in ('E' + x, 'W' + x):   # arms stay out of the chest
                         if a in pins: continue
-                        rel = s.p[a] - s.p['P']; h = max(-.05, min(.5, rel.dot(up))); c = s.p['P'] + up * h; o = s.p[a] - c; r = .185 if a[0] == 'E' else .15
+                        rel = s.p[a] - base_; h = max(-.05, min(.5, rel.dot(up))); c = base_ + up * h; o = s.p[a] - c; r = .185 if a[0] == 'E' else .15
                         if o.length < r: s.p[a] = c + o.normalized() * r
                     if not s.headless:
                         c = (s.p['H0'] + s.p['H1']) / 2; o = s.p['W' + x] - c
@@ -127,7 +135,7 @@ class Doll:
                         for k in HEAD:
                             if k not in pins: s.p[k].z += (.112 - c.z)
                 m = (s.p['P'].z + s.p['N'].z) / 2
-                if m < .13:
+                if m < .13 and not s.is_split:
                     for k in ('P', 'N'): s.p[k].z += .13 - m
                 for k in s.p:
                     if s.p[k].z < RAD[k] and k not in pins and not (s.headless and k in HEAD): s.p[k].z = RAD[k]
@@ -142,7 +150,7 @@ class Doll:
         Rc = align(r['SL'] - r['SR'], r['NF'] - r['N'], p['SL'] - p['SR'], p['NF'] - p['N'])
         o['hips'] = part(r['P'], p['P'], Rh); o['chest'] = part(r['N'], p['N'], Rc)
         a = o['hips'] @ vec(0, 0, 1.04); b = o['chest'] @ vec(0, 0, 1.24); Rs = swing(slerp3(Rh, Rc, .5), vec(0, 0, 1), b - a)
-        o['spine'] = part(vec(0, 0, 1.04), a, Rs)
+        o['spine'] = part(vec(0, 0, 1.04), a, Rs) if not s.is_split else o['chest'].copy()
         o['head'] = part(r['H0'], p['H0'], align(r['H1'] - r['H0'], r['HF'] - r['H0'], p['H1'] - p['H0'], p['HF'] - p['H0']))
         for x, X in (('L', 1), ('R', -1)):
             S_, E_, W_ = p['S' + x], p['E' + x], p['W' + x]
@@ -197,11 +205,12 @@ def finger_fk(side, h, q):
     a0, k0, t0, w0 = mbone(f'm_f{q}a.{side}'), mbone(f'm_f{q}b.{side}'), mbone(f'm_f{q}b.{side}', 1), mbone(f'm_hand.{side}')
     y, p, b = h.f[q]; Ra = h.m @ Matrix.Rotation(y, 3, 'Z') @ Matrix.Rotation(p, 3, 'X'); Rb = Ra @ Matrix.Rotation(b, 3, 'X')
     base = h.w + h.m @ (a0 - w0); j = base + Ra @ (k0 - a0); t = j + Rb @ (t0 - k0); return base, Ra, j, Rb, t, t + Rb @ vec(0, .06, 0)
-def wrap(side, h, dist, gap=.0155):
+def wrap(side, h, dist, gap=.0155, thumb=0, spread=0, tmax=86):
     """curl every finger until it lies on the surface (dist: signed distance function, in the same space as h)"""
     for q in range(4):
-        y = 0
-        for a in range(-20, 86, 2):
+        if q == 0 and thumb: continue
+        y = 0 if q == 0 else R(-spread * (q - 2)) * (1 if side == 'R' else -1)
+        for a in range(-20, tmax, 2):
             h.f[q] = (y, -R(a), 0); base, _, j, _, _, _ = finger_fk(side, h, q)
             if min(dist(j), dist(base.lerp(j, .5))) < gap: break
         a = max(-20, a - 2)
@@ -209,18 +218,43 @@ def wrap(side, h, dist, gap=.0155):
             h.f[q] = (y, -R(a), -R(b)); _, _, j, _, t, c = finger_fk(side, h, q)
             if min(dist(t) - gap * .7, dist(j.lerp(t, .5)) - gap * .9, dist(c) - .003) < 0: break
         h.f[q] = (y, -R(a), -R(max(0, b - 2)))
+    if thumb:      # the thumb goes round the other side: search for the pose whose claw just touches
+        best = None
+        for y in range(0, 86, 5):
+            for p in range(-40, 76, 5):
+                h.f[0] = (R(y) * (1 if side == 'R' else -1), -R(p), 0); bs, Ra, j, _, _, _ = finger_fk(side, h, 0); dj = min(dist(j), dist(bs.lerp(j, .6)))
+                if dj < .010: continue
+                for b in range(4, 88, 6):
+                    h.f[0] = (h.f[0][0], -R(p), -R(b)); _, _, _, _, t, c = finger_fk(side, h, 0); dt = min(dist(t), dist(j.lerp(t, .5)))
+                    if dt < .006: break
+                    s_ = 30 * abs(dist(c)) + .9 * abs(dt - .012) + .004 * abs(y - thumb) + .002 * abs(p - 10) + .0015 * abs(b - 30)
+                    if best is None or s_ < best[0]: best = (s_, h.f[0])
+        if best: h.f[0] = best[1]
     return h
 def head_grip(side, u, d, gap=.02):
     """a hand laid on the head: palm where direction u leaves the skull, fingers along d. In the head's rest space"""
     u = Vector(u).normalized(); p = HC + vec(u.x * HR3.x, u.y * HR3.y, u.z * HR3.z); n = vec(u.x / HR3.x, u.y / HR3.y, u.z / HR3.z).normalized()
     d = Vector(d); d = (d - n * d.dot(n)).normalized(); m = Matrix((d.cross(n), d, n)).transposed()
     return wrap(side, Hand(p + n * gap - d * .07, m, curls(0)), head_dist)
+from mathutils.bvhtree import BVHTree
+_b = OB['VictimBody'].data; BODY = BVHTree.FromPolygons([v.co.copy() for v in _b.vertices], [tuple(p.vertices) for p in _b.polygons])
+_h = [(OB[n].matrix_world.copy(), OB[n].data) for n in ('VHead', 'VJaw')]; SKULL = [BVHTree.FromPolygons([m @ v.co for v in d.vertices], [tuple(p.vertices) for p in d.polygons]) for m, d in _h]
+def bvh_dist(t, q):
+    l, n, _, d = t.find_nearest(q); return d if (q - l).dot(n) > 0 else -d
+def body_dist(q): return bvh_dist(BODY, q)
+def neck_dist(q): return min(bvh_dist(BODY, q), *(bvh_dist(t, q) for t in SKULL))
+def body_grip(side, c, u, d, gap=.02, thumb=0, spread=0, dist=None, back=.07, tilt=None):
+    """a hand laid on the survivor's body (rest space): the palm where the ray from c along u leaves the body, fingers along d"""
+    c, u = Vector(c), Vector(u).normalized(); p = BODY.ray_cast(c + u * .4, -u)[0]; n = Vector(tilt).normalized() if tilt else u; d = Vector(d); d = (d - n * d.dot(n)).normalized()
+    return wrap(side, Hand(p + n * gap - d * back, Matrix((d.cross(n), d, n)).transposed(), curls(0)), dist or body_dist, thumb=thumb, spread=spread)
 def aim_hand(w, d, back, f): d = Vector(d).normalized(); b = Vector(back); b = (b - d * b.dot(d)).normalized(); return Hand(w, Matrix((d.cross(b), d, b)).transposed(), f)
+BENT = {}      # fingers asked to fold further than they can: their claws would stop short
 def point_finger(side, h, q, tgt, up=1):
     """solve one finger so its claw tip lands exactly on tgt"""
     base = finger_fk(side, h, q)[0]; v = h.m.transposed() @ (tgt - base); l1 = (mbone(f'm_f{q}b.{side}') - mbone(f'm_f{q}a.{side}')).length; l2 = (mbone(f'm_f{q}b.{side}', 1) - mbone(f'm_f{q}b.{side}')).length + .06
     L = min(max(v.length, abs(l1 - l2) + .002), (l1 + l2) * .999); al = math.acos(max(-1, min(1, (l1 * l1 + L * L - l2 * l2) / (2 * l1 * L)))); be = math.acos(max(-1, min(1, (l2 * l2 + L * L - l1 * l1) / (2 * l2 * L))))
     h.f[q] = (math.atan2(-v.x, v.y), math.atan2(v.z, math.hypot(v.x, v.y)) + al, -(al + be))
+    if al + be > R(85): BENT[side + str(q)] = max(BENT.get(side + str(q), 0), round(math.degrees(al + be)))
 def hang(side, root=vec(0, 0, 0)):
     X = 1 if side == 'R' else -1; return aim_hand(root + vec(X * .4, -.2, .74), (X * -.05, .16, -1), (X, .15, 0), curls(22, 26))
 def ready(side):
@@ -241,7 +275,7 @@ def victim_grip(a, b, t, shoulder, r=.04):
 
 # ------------------------------------------------------------------ one frame, solved
 class Frame:
-    def __init__(s): s.v, s.m, s.ob, s.arm = {}, {}, {}, {}
+    def __init__(s): s.v, s.m, s.ob, s.arm, s.g = {}, {}, {}, {}, {}
 L1, L2 = (mbone('m_fore.R') - mbone('m_upper.R')).length, (mbone('m_hand.R') - mbone('m_fore.R')).length
 G1, G2 = (mbone('m_shin.R') - mbone('m_thigh.R')).length, (mbone('m_foot.R') - mbone('m_shin.R')).length
 def monster_arm(F, side, h, pole, root=vec(0, 0, 0)):
@@ -340,12 +374,59 @@ class Cam:
         s.t = target.copy() if s.t is None else s.t.lerp(target, lag)
         k = shake + sum(a * math.exp(-(f - h) / d) for h, a, d in s.hits if f >= h); n = nz3(f, 9, 4.5) * k
         p = vec(0, 0, 1.95) + pos + n * .008; dn = E(-(s.t - p).normalized().z, .55, .92); p = p + vec(0, .3, -.05) * dn; vd = s.t - p; vd.y = max(vd.y, .62); vd.x = max(-.8 * vd.y, min(.8 * vd.y, vd.x)); q = vd.to_track_quat('-Z', 'Y').to_matrix() @ rot(n.x * 1.6, n.y * 1.6, roll + n.z * 1.2); F.ob['KillCam'] = (p, q.to_quaternion(), vec(1, 1, 1))
-SCALED = [o.name for o in OB if o.name.startswith(('VSocket', 'VTear', 'VHeadStump', 'VNeckStump', 'VMouth', 'VEye', 'VPupil', 'VJaw', 'VBrow'))]
-HIDDEN = ('VSocket', 'VTear', 'VHeadStump', 'VNeckStump', 'VMouthBlood')
+HIDDEN = ('VSocket', 'VTear', 'VHeadStump', 'VNeckStump', 'VMouthBlood', 'VHeadU', 'VTatter', 'VBib', 'VHole', 'VSoak', 'VStumpT', 'VStumpB', 'VBite')
+SCALED = [o.name for o in OB if o.name.startswith(HIDDEN + ('VMouth', 'VEye', 'VPupil', 'VJaw', 'VBrow')) or o.name == 'VHead']
+FREE = ['Crush', 'JRJaw', 'JRRag', 'Tongue', 'Heart', 'HeartMush', 'Chunk', 'MFangU', 'MFangL'] + [f'Strand{k}' for k in range(10)]; GONE = (vec(0, 0, -5), Quaternion(), vec(1e-4, 1e-4, 1e-4))
+GN, GSEG = (9, 9, 8, 7), .062
+def gutname(r, k): return f'gut{r}_{k}'
+def defaults(ob, g):
+    for n in SCALED: ob.setdefault(n, vec(1, 1, 1) * (1e-4 if n.startswith(HIDDEN) else 1))
+    for n in FREE: ob.setdefault(n, GONE)
+    for b in Gb:
+        if b.name not in g: g[b.name] = Matrix.Translation((0, 0, -5)) @ Matrix.Diagonal((1e-3, 1e-3, 1e-3, 1))
 def finish(F, sc):
     for n in SCALED:
         v = sc.get(n, 1e-4 if n.startswith(HIDDEN) else 1); F.ob[n] = Vector([max(1e-4, x) for x in (v if isinstance(v, (tuple, Vector)) else (v,) * 3)])
-    F.ob.setdefault('Crush', (vec(0, 0, -5), Quaternion(), vec(1e-4, 1e-4, 1e-4)))
+    defaults(F.ob, F.g)
     return F
 def scream(f, k, seed=12): a = max(0, k) * (.65 + .35 * noise(f, seed, 3)); return {'VMouth': (1 + .25 * a, 1, 1 + 4.2 * a), 'VBrow.L': (1, 1, 1 + a * .5), 'VBrow.R': (1, 1, 1 + a * .5)}
 def body(F, root, lean=0): F.m['m_body'] = part(mbone('m_body'), mbone('m_body') + root, rot(lean)) @ MR_['m_body']
+
+def put(F, n, M, s=1): F.ob[n] = (M.to_translation(), M.to_3x3().normalized().to_quaternion(), vec(*s) if isinstance(s, tuple) else vec(s, s, s))
+def strand(F, k, a, b, r=.005):
+    d = b - a; F.ob[f'Strand{k}'] = (a.copy(), d.to_track_quat('Z', 'Y'), vec(r, r, max(1e-4, d.length)))
+class Gut:
+    """a wet rope. ends can be held (a function's point) or loose; it lands and stays on the floor"""
+    def __init__(s, r, a, b):
+        s.r = r; s.n = GN[r]; s.p = [a.lerp(b, k / s.n) for k in range(s.n + 1)]; s.q = [x.copy() for x in s.p]; s.a0, s.b0 = a.copy(), b.copy()
+    def step(s, a, b, F, sub=6):
+        dt = 1 / 30 / sub; a0, b0 = s.a0, s.b0
+        for u in range(sub):
+            t = (u + 1) / sub
+            for k in range(s.n + 1): v = (s.p[k] - s.q[k]) * .99; v *= min(1, .035 / max(v.length, 1e-9)); s.q[k] = s.p[k].copy(); s.p[k] = s.p[k] + v + vec(0, 0, -9.8 * dt * dt)
+            for it in range(16):
+                if a: s.p[0] = a0.lerp(a, t)
+                if b: s.p[s.n] = b0.lerp(b, t)
+                for k in range(s.n):
+                    d = s.p[k + 1] - s.p[k]; d *= (d.length - GSEG) / max(d.length, 1e-6); fa, fb = (a is not None and k == 0), (b is not None and k + 1 == s.n)
+                    if fa: s.p[k + 1] -= d
+                    elif fb: s.p[k] += d
+                    else: s.p[k] += d / 2; s.p[k + 1] -= d / 2
+                for k in range(1, s.n): s.p[k] = s.p[k].lerp((s.p[k - 1] + s.p[k + 1]) / 2, .03)
+            for k in range(s.n + 1):
+                if s.p[k].z < .022: s.p[k].z = .022; s.q[k] = s.q[k].lerp(s.p[k], .6)
+        if a: s.a0 = a.copy()
+        if b: s.b0 = b.copy()
+        ln = sum((s.p[k + 1] - s.p[k]).length for k in range(s.n)); Rl = I3
+        for k in range(s.n):
+            n = gutname(s.r, k); d = s.p[k + 1] - s.p[k]; B = GR_[n].to_3x3(); Rl = swing(Rl, vec(0, 0, -1), d); L = d.length / GSEG; w = 1 / math.sqrt(max(L, .3)); F.g[n] = T4(s.p[k], Rl @ B) @ Matrix.Diagonal((w, L, w, 1))
+def cam_at(F, p, tgt, f, shake=0, roll=0, hits=()):
+    """a free camera (for the floor work). returns camera to world"""
+    k = shake + sum(a * math.exp(-(f - h) / d) for h, a, d in hits if f >= h); n = nz3(f, 9, 4.5) * k; p = p + n * .008
+    m = (tgt - p).to_track_quat('-Z', 'Y').to_matrix() @ rot(n.x * 1.6, n.y * 1.6, roll + n.z * 1.2); F.ob['KillCam'] = (p, m.to_quaternion(), vec(1, 1, 1)); return T4(p, m)
+def new_face(F, sc, H, open_, jawM=None, stretch=1.0, tongue=0.0, droop=0.0, f=0):
+    """swap the plain head for the one with a real mouth. open_: degrees the jaw hangs open. jawM: the jaw is off, and here"""
+    sc |= {'VHead': 1e-4, 'VJaw': 1e-4, 'VMouth': 1e-4, 'VHeadU': 1}; hinge = OB['JRJaw'].matrix_world.to_translation()
+    J = jawM or H @ T4(hinge, rot(open_)) @ Matrix.Diagonal((1, 1, stretch, 1)); put(F, 'JRJaw', J, (1, 1, stretch if not jawM else 1)); put(F, 'JRRag', J, 1 if jawM else 1e-4)
+    if jawM or tongue > 0: put(F, 'Tongue', H @ T4(vec(0, -.012, 1.612), rot(8 + droop, 0, noise(f, 71, 1.6) * 9)), (1, 1, 1))
+    return J

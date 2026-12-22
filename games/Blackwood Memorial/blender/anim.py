@@ -1,5 +1,6 @@
 # The four Be The Monster kills. python anim.py rec <kill> records one; python anim.py bake puts them all on the timeline (kills.blend, kills.json)
 from engine import *
+import os
 snd = lambda f, s: dict(f=f, type='sound', s=s)
 def arms_goal(D, f, up, w, spread=.2, seed=3):
     """hands: hanging (up=0) to thrown up in front of them (up=1)"""
@@ -268,7 +269,8 @@ def k_stomp():
         fr.append(finish(F, sc))
         if f in (52, 63, 107): ev.append(dict(f=f + 5, type='step'))
     return fr, ev
-KILLS = {'spine': k_spine, 'twist': k_twist, 'eyes': k_eyes, 'stomp': k_stomp}
+exec(compile(open(DIR + 'anim2.py').read(), 'anim2.py', 'exec'))
+KILLS = {'spine': k_spine, 'twist': k_twist, 'eyes': k_eyes, 'stomp': k_stomp, 'jaw': k_jaw, 'heart': k_heart, 'half': k_half, 'feast': k_feast}
 
 def pack(o):
     if isinstance(o, Matrix): return ('$M', [tuple(r) for r in o])
@@ -284,7 +286,7 @@ def unpack(o):
     if isinstance(o, list): return [unpack(v) for v in o]
     return o
 def bake():
-    info = {}; f0 = 0; ANIM = [OB['KillCam'], OB['Crush']] + [OB[n] for n in SCALED]
+    info = {}; f0 = 0; ANIM = [OB['KillCam']] + [OB[n] for n in FREE + SCALED]
     for o in ANIM: o.rotation_mode = 'QUATERNION'
     OB['MonsterRoot'].location = (0, 0, 0); last = {}; keys = {}
     def put(tgt, path, F, val):
@@ -293,10 +295,11 @@ def bake():
             if q and q.dot(val) < 0: val = -val
             last[(tgt, path)] = val
         keys.setdefault((tgt, path), []).append((F, tuple(val)))
-    for name in KILLS:
+    for name in [k for k in KILLS if os.path.exists(DIR + f'rec_{k}.pkl')]:
         fr, ev = pickle.load(open(DIR + f'rec_{name}.pkl', 'rb')); fr = unpack(fr); info[name] = dict(start=f0, end=f0 + len(fr) - 1, events=sorted(ev, key=lambda e: e['f']))
-        for i, (v, m, ob) in enumerate(fr):
-            for arm, vis, bones, rest in (('V', v, Vb, VR_), ('M', m, Mb, MR_)):
+        for i, rec in enumerate(fr):
+            v, m, ob = rec[:3]; g = rec[3] if len(rec) > 3 else {}; defaults(ob, g)
+            for arm, vis, bones, rest in (('V', v, Vb, VR_), ('M', m, Mb, MR_), ('G', g, Gb, GR_)):
                 for b in bones:
                     M = vis[b.name]; B = (vis[b.parent.name] @ rest[b.parent.name].inverted() @ rest[b.name]).inverted() @ M if b.parent else rest[b.name].inverted() @ M
                     l, r, s = B.decompose(); put((arm, b.name), 'location', f0 + i, l); put((arm, b.name), 'rotation_quaternion', f0 + i, r); put((arm, b.name), 'scale', f0 + i, s)
@@ -304,10 +307,10 @@ def bake():
                 if isinstance(val, tuple): put(('O', n), 'location', f0 + i, val[0]); put(('O', n), 'rotation_quaternion', f0 + i, val[1]); put(('O', n), 'scale', f0 + i, val[2])
                 else: put(('O', n), 'scale', f0 + i, val)
         f0 += len(fr) + 9
-    for pb in list(V.pose.bones) + list(MA.pose.bones): pb.rotation_mode = 'QUATERNION'
+    for pb in list(V.pose.bones) + list(MA.pose.bones) + list(GA.pose.bones): pb.rotation_mode = 'QUATERNION'
     acts = {}
     for ((kind, n), path), ks in keys.items():
-        ob = V if kind == 'V' else MA if kind == 'M' else OB[n]; dp = path if kind == 'O' else f'pose.bones["{n}"].{path}'
+        ob = V if kind == 'V' else MA if kind == 'M' else GA if kind == 'G' else OB[n]; dp = path if kind == 'O' else f'pose.bones["{n}"].{path}'
         (ob if kind == 'O' else ob.pose.bones[n]).keyframe_insert(path, frame=0)
         act = ob.animation_data.action; bag = act.layers[0].strips[0].channelbag(ob.animation_data.action_slot)
         for i in range(len(ks[0][1])):
@@ -315,5 +318,5 @@ def bake():
     s = bpy.context.scene; s.frame_start, s.frame_end = 0, f0 - 9; json.dump(info, open(DIR + 'kills.json', 'w')); bpy.ops.wm.save_as_mainfile(filepath=DIR + 'kills.blend'); print('baked', {k: v['end'] - v['start'] for k, v in info.items()})
 if __name__ == '__main__':
     if sys.argv[1] == 'rec':
-        fr, ev = KILLS[sys.argv[2]](); pickle.dump((pack([(F.v, F.m, F.ob) for F in fr]), ev), open(DIR + f'rec_{sys.argv[2]}.pkl', 'wb')); print('recorded', sys.argv[2], len(fr))
+        fr, ev = KILLS[sys.argv[2]](); pickle.dump((pack([(F.v, F.m, F.ob, F.g) for F in fr]), ev), open(DIR + f'rec_{sys.argv[2]}.pkl', 'wb')); print('recorded', sys.argv[2], len(fr), 'FOLDED TOO FAR ' + str(BENT) if BENT else '')
     else: bake()

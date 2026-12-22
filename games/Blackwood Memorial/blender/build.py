@@ -297,5 +297,6 @@ for n, bone, off in (('fx_neck', 'neck', (0, 0, 0.1)), ('fx_head', 'head', (0, -
     e = empty(n, (0, 0, 0)); b = varm.data.bones[bone]; e.location = varm.matrix_world @ (b.head_local + Vector(off)) if bone != 'vert12' else varm.matrix_world @ b.tail_local
     bpy.context.view_layer.update()
     bone_parent(e, varm, bone); fx[n] = e
+exec(compile(open('/tmp/claude-0/s/232548558242/scratchpad/blend/more.py').read(), 'more.py', 'exec'))
 bpy.ops.wm.save_as_mainfile(filepath='/tmp/claude-0/s/232548558242/scratchpad/blend/kills_base.blend')
 print('built')
