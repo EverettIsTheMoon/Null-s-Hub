@@ -1,586 +1,319 @@
-# Animates the four Be The Monster kills in Blender, bakes them to plain keyframes, saves kills.blend.
-# python anim.py [kill ...]   (default: all four, laid one after another on the timeline)
-import bpy, math, random, json, sys
-from mathutils import Vector, Matrix, Quaternion, Euler
-
-DIR = '/tmp/claude-0/s/232548558242/scratchpad/blend/'
-bpy.ops.wm.open_mainfile(filepath=DIR + 'kills_base.blend')
-scn = bpy.context.scene; vl = bpy.context.view_layer
-OB = bpy.data.objects
-V, MA, VR, MR, CAM = OB['Victim'], OB['Monster'], OB['VictimRoot'], OB['MonsterRoot'], OB['KillCam']
-R = math.radians
-D = 0.85                     # how far in front of the monster the survivor stands
-HEAD_REST = Vector((0, -0.005, 1.675))
-
-# ---------------------------------------------------------------- easing and channels
-def ease(k, t):
-    t = max(0.0, min(1.0, t))
-    if k == 'lin': return t
-    if k == 'in': return t * t * t
-    if k == 'out': return 1 - (1 - t) ** 3
-    if k == 'snap': return 1 - (1 - t) ** 5
-    if k == 'back':   # overshoot, then settle
-        c = 2.2; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2
-    if k == 'step': return 1.0 if t >= 1 else 0.0
-    return t * t * (3 - 2 * t)  # 'io'
-def lerp(a, b, t):
-    if isinstance(a, (int, float)): return a + (b - a) * t
-    return tuple(x + (y - x) * t for x, y in zip(a, b))
-class Ch:
-    """keys: (frame, value[, ease into this key])"""
-    def __init__(self, keys): self.k = sorted([k if len(k) == 3 else (k[0], k[1], 'io') for k in keys], key=lambda k: k[0])
-    def at(self, f):
-        k = self.k
-        if f <= k[0][0]: return k[0][1]
-        for a, b in zip(k, k[1:]):
-            if f <= b[0]: return lerp(a[1], b[1], ease(b[2], (f - a[0]) / max(1e-6, b[0] - a[0])))
-        return k[-1][1]
-def noise(f, seed, freq=1.0):
-    r = random.Random(seed); s = 0; n = 0
-    for o in range(3):
-        a, p, w = r.uniform(0.6, 1.4) * freq * (1.9 ** o), r.uniform(0, 6.28), 0.55 ** o
-        s += math.sin(f * a * 0.21 + p) * w; n += w
-    return s / n
-def nz3(f, seed, freq=1.0): return Vector((noise(f, seed, freq), noise(f, seed + 11, freq), noise(f, seed + 23, freq)))
-
-# ---------------------------------------------------------------- the rigs
-VB, MB = V.pose.bones, MA.pose.bones
-def rest_q(arm, b): return arm.data.bones[b].matrix_local.to_quaternion()
-def set_rot(arm, b, deg):
-    """rotate a bone by an euler (degrees) given in the armature's rest axes, relative to its parent"""
-    Dq = Euler([R(x) for x in deg]).to_quaternion(); Bq = rest_q(arm, b)
-    arm.pose.bones[b].rotation_quaternion = Bq.inverted() @ Dq @ Bq
-def set_loc(arm, b, d):
-    arm.pose.bones[b].location = rest_q(arm, b).inverted() @ Vector(d)
-def set_scale(arm, b, s): arm.pose.bones[b].scale = s
-def reset_pose():
-    for arm in (V, MA):
-        for pb in arm.pose.bones: pb.rotation_quaternion = (1, 0, 0, 0); pb.location = (0, 0, 0); pb.scale = (1, 1, 1)
-VBONES = [b.name for b in V.data.bones]; MBONES = [b.name for b in MA.data.bones]
-GORE = [o.name for o in OB if o.name.startswith(('VSocket', 'VTear', 'VHeadStump', 'VNeckStump', 'VMouthBlood', 'VStrand'))]
-EYES = [o.name for o in OB if o.name.startswith(('VEye', 'VPupil'))]
-SCALED = GORE + EYES + ['VMouth', 'VJaw']
-ANIM_OBJS = ['VictimRoot', 'MonsterRoot', 'KillCam'] + SCALED
-for n in GORE: OB[n].scale = (1e-4,) * 3
-
-def curl(side, amts, spread=0.0, thumb=None):
-    """monster fingers: curl in degrees for each finger (thumb first), and a splay"""
-    for f in range(4):
-        a = amts[f] if isinstance(amts, (list, tuple)) else amts
-        sp = (f - 1.5) * spread * (-1 if side == 'L' else 1) if f else 0
-        MB[f'm_f{f}a.{side}'].rotation_quaternion = Euler((R(-a * 0.8), 0, R(-sp))).to_quaternion()
-        MB[f'm_f{f}b.{side}'].rotation_quaternion = Euler((R(-a), 0, 0)).to_quaternion()
-
-def world_bone(arm, b):   # evaluated world matrix of a bone
-    return arm.matrix_world @ arm.pose.bones[b].matrix
-def mat_lerp(a, b, t):
-    la, ra, sa = a.decompose(); lb, rb, sb = b.decompose()
-    return Matrix.LocRotScale(la.lerp(lb, t), ra.slerp(rb, t), sa.lerp(sb, t))
-def ik(side, M):   # place the IK target for a monster hand from a world matrix
-    o = OB[f'ik_hand.{side}']; o.matrix_world = M
-def hand_M(pos, deg): return Matrix.LocRotScale(Vector(pos), Euler([R(x) for x in deg]).to_quaternion(), Vector((1, 1, 1)))
-def fwd_point(arm, b, t):   # a point t of the way along a bone, in world space
-    pb = arm.pose.bones[b]; return arm.matrix_world @ pb.head.lerp(pb.tail, t)
-
-# ---------------------------------------------------------------- the spine that comes out with the head
-class Rope:
-    """13 vertebrae. Inside the body they lie along the spine; outside they hang from the skull as a chain."""
-    N = 13; SEG = 0.05
-    def __init__(self): self.p = None; self.prev = None
-    def body_line(self):
-        """the spine's path inside the body, from the neck hole downward (world)"""
-        pts = [fwd_point(V, 'neck', 0.55), fwd_point(V, 'chest', 1.0), fwd_point(V, 'chest', 0.0), fwd_point(V, 'spine', 0.0), fwd_point(V, 'hips', 0.0) + (fwd_point(V, 'hips', 0.0) - fwd_point(V, 'spine', 0.0)) * 3]
-        Dq = VB['chest'].matrix.to_quaternion() @ V.data.bones['chest'].matrix_local.to_quaternion().inverted()
-        back = V.matrix_world.to_quaternion() @ Dq @ Vector((0, 1, 0))      # the survivor's back
-        return [q + back * 0.035 for q in pts]
-    @staticmethod
-    def along(line, s):
-        for a, b in zip(line, line[1:]):
-            L = (b - a).length
-            if s <= L: return a.lerp(b, s / L)
-            s -= L
-        return line[-1]
-    def step(self, skull, out_len, dt=1 / 30):
-        line = self.body_line(); n = self.N
-        if self.p is None or out_len <= 0:
-            self.p = [self.along(line, max(0, k * self.SEG - out_len)) for k in range(n + 1)]
-            if out_len <= 0: self.p[0] = skull.copy()
-            self.prev = [q.copy() for q in self.p]; return self.p
-        k_in = int(out_len / self.SEG)
-        new = []
-        for k in range(n + 1):
-            s = k * self.SEG
-            if k == 0: new.append(skull.copy())
-            elif s > out_len: new.append(self.along(line, s - out_len))
-            else:
-                v = (self.p[k] - self.prev[k]) * 0.985
-                new.append(self.p[k] + v + Vector((0, 0, -9.8)) * dt * dt)
-        pin = [k == 0 or k * self.SEG >= out_len for k in range(n + 1)]
-        for it in range(16):
-            for k in range(n):
-                if pin[k] and pin[k + 1]: continue
-                a, b = new[k], new[k + 1]; d = b - a; L = d.length or 1e-6
-                corr = d * ((L - self.SEG) / L)
-                if pin[k]: new[k + 1] = b - corr
-                elif pin[k + 1]: new[k] = a + corr
-                else: new[k] = a + corr * 0.5; new[k + 1] = b - corr * 0.5
-        self.prev, self.p = self.p, new
-        return new
-
-# ---------------------------------------------------------------- per-frame state shared by the kills
-def neck_to(head_pos_world):
-    """the neck stretches to wherever the head base is (returns the neck's armature-space matrix)"""
-    pb = VB['neck']; M = pb.matrix.copy(); h = M.to_translation()
-    tgt = V.matrix_world.inverted() @ head_pos_world
-    d = tgt - h; L0 = pb.bone.length; L = d.length
-    cur = M.to_quaternion() @ Vector((0, 1, 0))
-    q = cur.rotation_difference(d.normalized()) @ M.to_quaternion()
-    return Matrix.LocRotScale(h, q, Vector((1, max(0.5, L / L0), 1)))
-
-def vert_mats(pts):
-    """armature-space matrices for the vertebra bones from chain points (world)"""
-    inv = V.matrix_world.inverted(); out = {}
-    for k in range(Rope.N):
-        a, b = inv @ pts[k], inv @ pts[k + 1]
-        Bq = V.data.bones[f'vert{k}'].matrix_local.to_quaternion()
-        rest_dir = Bq @ Vector((0, 1, 0)); d = (b - a)
-        if d.length < 1e-6: d = rest_dir
-        q = rest_dir.rotation_difference(d.normalized()) @ Bq
-        out[f'vert{k}'] = Matrix.LocRotScale(a, q, Vector((1, 1, 1)))
+# The four Be The Monster kills. python anim.py rec <kill> records one; python anim.py bake puts them all on the timeline (kills.blend, kills.json)
+from engine import *
+snd = lambda f, s: dict(f=f, type='sound', s=s)
+def arms_goal(D, f, up, w, spread=.2, seed=3):
+    """hands: hanging (up=0) to thrown up in front of them (up=1)"""
+    g = {}
+    for x, X in (('L', 1), ('R', -1)):
+        a = vec(X * .27, D - .05, .9); b = vec(X * spread, D - .34, 1.53) + nz3(f, seed + X, 2) * .02
+        g['W' + x] = (a.lerp(b, up), w); g['E' + x] = (vec(X * .34, D + .0, 1.14), w * .35)
+    return g
+def kicks(D, f, k, lift=0, seed=20):
+    g = {}
+    for x, X in (('L', 1), ('R', -1)):
+        n = noise(f, seed + X, 2.0); g['A' + x] = (vec(X * (.1 + .05 * k), D + (.02 - .2 * n) * k + .01, .09 + lift + (.07 + .06 * noise(f, seed + 5 + X, 2.3)) * k), .22); g['T' + x] = (g['A' + x][0] + vec(0, -.13, -.05), .1)
+    return g
+def fade(g, k): return {a: (t, w * k) for a, (t, w) in g.items()}
+def grips(F, doll, amt, spec):
+    """survivor's hands holding on to the monster. spec: side -> (point a, point b, t)"""
+    out = {}
+    for x, (a, b, t) in spec.items(): w, d, n = victim_grip(a, b, t, doll.p['S' + x]); out[x] = (w, d, n, amt)
     return out
+def thud(doll, st, ev, f):
+    if 'thud' not in st and min(doll.p['N'].z, doll.p['P'].z + .02) < .16: st['thud'] = f; ev.append(dict(f=f, type='thud'))
 
-def skull_pt(Hw): return Hw @ (V.data.bones['head'].matrix_local.inverted() @ Vector((0, 0.035, 1.56)))
-def spine_inside(Hw): return vert_mats(Rope().step(skull_pt(Hw), 0))
-def victim_ik(side, target_world, inf):
-    c = VB[f'forearm.{side}'].constraints['IK']; c.influence = inf
-    OB[f'v_ik.{side}'].location = target_world
-    X = 1 if side == 'L' else -1
-    OB[f'v_pole.{side}'].location = VR.matrix_world @ Vector((X * 0.7, 0.15, 0.9))
-
-# ---------------------------------------------------------------- the kills. Each returns (length in frames, pose(f) function, events)
-def startle(f, f0=0, f1=7, k=1.0):
-    """the survivor sees it coming: recoils, hands up"""
-    e = ease('out', (f - f0) / (f1 - f0)) * k
-    set_rot(V, 'chest', (-10 * e, 0, 0)); set_rot(V, 'spine', (-6 * e, 0, 0)); set_rot(V, 'head', (-14 * e, 0, 0))
-    for s, X in (('L', 1), ('R', -1)):
-        set_rot(V, f'upperarm.{s}', (-70 * e, -X * 22 * e, 0)); set_rot(V, f'forearm.{s}', (-75 * e, 0, X * 10 * e)); set_rot(V, f'hand.{s}', (-20 * e, 0, 0))
-    set_rot(V, 'thigh.R', (-8 * e, 0, 0)); set_rot(V, 'shin.R', (14 * e, 0, 0))
-def kicking(f, amt, seed=1):
-    for s, sd in (('L', seed), ('R', seed + 50)):
-        n = noise(f, sd, 2.6)
-        set_rot(V, f'thigh.{s}', (-12 * amt + 24 * n * amt, noise(f, sd + 3, 1.5) * 6 * amt, 0))
-        set_rot(V, f'shin.{s}', (max(0, 30 + 40 * noise(f, sd + 7, 2.9)) * amt, 0, 0))
-        set_rot(V, f'foot.{s}', (20 * amt * noise(f, sd + 9, 2), 0, 0))
-def limp_arms(f, amt, out=18, seed=5):
-    for s, X in (('L', 1), ('R', -1)):
-        set_rot(V, f'upperarm.{s}', (-8 * amt + noise(f, seed + X, 0.8) * 4, -X * out * amt, 0)); set_rot(V, f'forearm.{s}', (-15 * amt, 0, 0)); set_rot(V, f'hand.{s}', (-10, 0, 0))
-def fall_back(f, f0, f1, y0=D, dy=0.35, side=0.0, land_bounce=True):
-    """falls backward from the feet; lands on their back at f1"""
-    t = (f - f0) / (f1 - f0)
-    a = ease('in', t) * 90
-    if land_bounce and f > f1:
-        u = (f - f1); a = 90 - 7 * math.exp(-u / 3) * abs(math.sin(u * 0.75))
-    VR.rotation_euler = (R(-a), R(side * ease('io', t)), 0)
-    VR.location = (0, y0 + dy * ease('out', t), 0.11 * ease('in', t))
-def crumple(f, f0, f1, k=1.0):
-    """knees go: hips drop, knees bend forward"""
-    e = ease('io', (f - f0) / (f1 - f0)) * k
-    set_loc(V, 'hips', (0, 0, -0.38 * e))
-    for s in 'LR': set_rot(V, f'thigh.{s}', (-70 * e, 0, 0)); set_rot(V, f'shin.{s}', (110 * e, 0, 0)); set_rot(V, f'foot.{s}', (-30 * e, 0, 0))
-    set_rot(V, 'spine', (15 * e, 0, 0)); set_rot(V, 'chest', (10 * e, 0, 0))
-def cam(f, pitch, yaw=0.0, shake=0.0, roll=0.0, seed=9):
-    n = nz3(f, seed, 4.0) * shake
-    CAM.rotation_euler = (R(90 + pitch + n.x * 2.2), R(roll + n.z * 1.4), R(yaw + n.y * 2.2))
-    CAM.location = (n.y * 0.008, n.x * 0.008, 1.95 + n.z * 0.006)
-def shake_env(f, hits):
-    """camera shake: a list of (frame, strength, decay frames)"""
-    s = 0
-    for h, k, d in hits:
-        if f >= h: s += k * math.exp(-(f - h) / d)
-    return s
-
-# --- 1. Spine Rip
 def k_spine():
-    L = 170
-    rope = Rope()
-    st = {}
-    lungeL = hand_M((-0.38, 0.25, 1.15), (40, 0, -20)); lungeR = hand_M((0.38, 0.25, 1.15), (40, 0, 20))
-    # glued poses, relative to the head at rest
-    HR = Matrix.Translation((0, D, 0)) @ V.data.bones['head'].matrix_local
-    gripR = HR.inverted() @ hand_M((0.03, D - 0.17, 1.8), (-12, 0, 6))       # over the top of the skull
-    gripL = hand_M((-0.13, D - 0.22, 1.38), (55, -20, -10))                  # on the collarbone, pushing down
-    headpull = Ch([(10, (0, 0, 0)), (16, (0, -0.02, 0.03)), (40, (0, -0.06, 0.11), 'in'), (45, (0, -0.07, 0.13))])
-    headrot = Ch([(0, (0, 0, 0)), (10, (8, 0, 0)), (20, (-12, 0, -6)), (32, (-20, 6, 8)), (44, (-28, 0, 0))])
-    lift = Ch([(10, 0.0), (24, 0.05), (44, 0.09, 'in'), (47, 0.11)])
-    # after the rip: where the head goes, relative to the head where it tore off
-    hpost = Ch([(46, (0, 0, 0)), (50, (0.02, -0.06, 0.3), 'snap'), (64, (0.07, -0.1, 0.2), 'io'), (80, (0.1, -0.12, 0.17)),
-                (90, (-0.05, -0.12, 0.2)), (100, (0.12, -0.13, 0.18)), (112, (0.06, -0.14, 0.17)), (170, (0.07, -0.16, 0.16))])
-    hpost_r = Ch([(46, (-28, 0, 0)), (52, (-40, 0, 10), 'snap'), (66, (8, 0, 0)), (90, (6, -10, 20)), (100, (6, 10, -22)), (115, (10, 0, 6)), (170, (8, 0, -3))])
-    ev = [dict(f=1, type='sound', s='scream'), dict(f=8, type='sound', s='grab'), dict(f=30, type='sound', s='strain'),
-          dict(f=46, type='sound', s='rip'), dict(f=46, type='blood', at='fx_neck', n=60, v=(0, 3.2, 0), spread=1.4), dict(f=46, type='hurt', k=0.7),
-          dict(f=49, type='spurt', at='fx_neck', dur=1.6, rate=40, v=(0, 2.4, 0)), dict(f=50, type='blood', at='fx_spine', n=20, v=(0, -1, 0), spread=1),
-          dict(f=72, type='thud'), dict(f=60, type='drip', at='fx_spine', dur=3.5, rate=10), dict(f=50, type='drip', at='fx_head', dur=3.8, rate=8),
-          dict(f=112, type='sound', s='roar'), dict(f=72, type='pool', at='fx_neck', r=0.6, grow=2.5)]
-    def pose(f):
-        reset_pose()
-        VR.location = (0, D, 0); VR.rotation_euler = (0, 0, 0); MR.location = (0, 0, 0)
-        startle(f, 0, 7)
-        ripped = f >= 46
+    D = .8; doll = Doll(D); rope = Rope(); cam = Cam(); st = {}; fr = []; RIP = 47; L = 172
+    GR = head_grip('R', (.12, -.42, .9), (-.12, 1, .25))                    # over the crown, fingers down the back of the skull
+    ev = [snd(1, 'scream'), snd(8, 'grab'), snd(28, 'strain'), snd(36, 'scream2'), snd(RIP, 'rip'), dict(f=RIP, type='blood', at='fx_neck', n=60, v=(0, -.4, 3.0), spread=1.3), dict(f=RIP, type='hurt', k=.7),
+          dict(f=RIP + 2, type='spurt', at='fx_neck', dur=1.5, rate=42, v=(0, 0, 2.4)), dict(f=RIP + 5, type='blood', at='fx_spine', n=22, v=(0, 0, -.6), spread=.8),
+          dict(f=RIP + 8, type='drip', at='fx_spine', dur=3.6, rate=11), dict(f=RIP + 4, type='drip', at='fx_head', dur=3.6, rate=8), snd(104, 'squelch'), snd(122, 'roar')]
+    pos = Ch((8, (0, 0, 0)), (16, (0, -.03, .03)), (24, (.02, -.03, .05)), (32, (-.02, -.04, .08)), (42, (0, -.05, .12)), (RIP - 1, (0, -.04, .14)))
+    ang = Ch((8, (-8, 0, 0)), (16, (-14, 0, -8)), (24, (-10, 5, 12)), (32, (-18, -4, -10)), (RIP - 1, (-26, 0, 0)))
+    hold = Ch((RIP - 1, (0, 0, 0)), (RIP + 3, (.0, -.02, .34), 'out'), (62, (.05, -.05, .27)), (78, (.03, -.08, .24)), (90, (-.1, -.09, .27)), (100, (.13, -.09, .25)), (112, (-.02, -.1, .25)), (126, (.04, -.13, .28)), (150, (.03, -.12, .27)), (L, (.04, -.12, .26)))
+    hang_ = Ch((RIP - 1, (-26, 0, 0)), (RIP + 4, (-44, 4, 8), 'out'), (64, (-4, 0, 4)), (78, (2, 0, -4)), (90, (0, -12, 16)), (100, (2, 13, -20)), (112, (0, -4, 6)), (126, (8, 0, 0)), (150, (4, 4, -8)), (L, (6, 2, -4)))
+    cam.hit(8, .7, 5); cam.hit(RIP, 1.8, 7); cam.hit(122, .8, 18)
+    for f in range(L + 1):
+        F = Frame(); ripped = f >= RIP; g = E(f, 8, 14); fight = g * (1 - E(f, RIP, RIP + 2))
         if not ripped:
-            g = ease('io', (f - 10) / 6)
-            kicking(f, ease('io', (f - 12) / 8) * (1 - ease('io', (f - 44) / 3)))
-            set_rot(V, 'head', headrot.at(f)); set_loc(V, 'head', headpull.at(f))
-            VR.location = (noise(f, 3, 1.2) * 0.02 * g, D - 0.03 * g, lift.at(f))
-            set_rot(V, 'chest', (-10 + noise(f, 4, 2) * 6 * g, noise(f, 5, 2) * 5 * g, noise(f, 6, 1.6) * 8 * g)); set_rot(V, 'spine', (-6 - 8 * g, 0, noise(f, 7, 1.3) * 5 * g))
+            lift = max(0, pos(f).z - .03)
+            goals = stand(D, off=vec(noise(f, 3, 1.1) * .03 * fight, .0 + .04 * E(f, 0, 6), lift * .8), lean=-9 * E(f, 0, 6) - 4 * fight + noise(f, 4, 1.6) * 6 * fight, twist=noise(f, 6, 1.4) * 9 * fight, hpitch=-8 * E(f, 1, 7), w=.5 - .28 * fight, wh=.4)
+            goals.update(kicks(D, f, fight, lift * .7) if fight > .05 else {})
+            goals.update(arms_goal(D, f, E(f, 0, 7, 'out'), .32 * (1 - g)))
+            natural = T4(vec(0, D, 0) + REST['H0'], rot(0)) @ T4(-REST['H0'], I3)
+            Hm = natural @ T4(REST['H0'] + pos(f) + nz3(f, 60, 3) * .006 * fight, rot(*ang(f))) @ T4(-REST['H0'], I3)
+            pins = {}
+            if g > 0:
+                cur = doll.parts()['head']; Hp = mlerp(cur, Hm, g); pins = {k: Hp @ REST[k] for k in HEAD}
+            doll.neck_max = 1 + .75 * E(f, 26, RIP - 1, 'in')
         else:
-            crumple(f, 47, 60)
-            kicking(f, 0.35 * (1 - ease('io', (f - 47) / 30)), seed=9)
-            limp_arms(f, 1)
-            if f >= 56:
-                fall_back(f, 56, 72, y0=D - 0.03, dy=0.15, side=0.25)
-            else: VR.location = (0, D - 0.03, lift.at(f) * (1 - ease('in', (f - 46) / 6)))
-            set_loc(V, 'hips', (0, 0, -0.38 * ease('io', (f - 47) / 13)))
-        # the survivor's hands claw at the arm holding their head
-        claw = ease('io', (f - 9) / 6) * (1 - ease('io', (f - 46) / 2))
-        for s, X in (('L', 1), ('R', -1)):
-            victim_ik(s, Vector((0, 0, 0)), 0)
-        vl.update()
-        # the survivor's head this frame
-        Hw = V.matrix_world @ VB['head'].matrix
-        if ripped:
-            if 'H0' not in st: st['H0'] = st.get('Hlast', Hw).copy()
-            H0 = st['H0']; p = H0.to_translation() + Vector(hpost.at(f))
-            q = Euler([R(x) for x in hpost_r.at(f)]).to_quaternion() @ Quaternion((1, 0, 0), R(0))
-            Hw = Matrix.LocRotScale(p, q @ Euler((R(28), 0, 0)).to_quaternion() @ H0.to_quaternion(), Vector((1, 1, 1)))
-        st['Hlast'] = Hw.copy()
-        # the right hand rides on the head once it has it
-        rg = ease('io', (f - 2) / 6)
-        ik('R', mat_lerp(lungeR, Hw @ gripR, rg) if f < 8 else Hw @ gripR)
-        if not ripped: ik('L', mat_lerp(lungeL, gripL @ Matrix.Translation((0, 0.03 * noise(f, 8, 2), 0)), ease('io', (f - 3) / 6)))
-        else: ik('L', mat_lerp(gripL, hand_M((-0.6, -0.05, 0.75), (30, 0, -25)), ease('io', (f - 46) / 10)))
-        curl('R', [40, 35, 38, 35] if f > 7 else [10, 5, 5, 5])
-        curl('L', [30, 55, 60, 55] if 8 < f < 47 else [10, 15, 15, 15], 4)
-        vl.update()
-        for s, X in (('L', 1), ('R', -1)):
-            tgt = fwd_point(MA, 'm_fore.R', 0.65 if s == 'L' else 0.85) + Vector((X * 0.03, 0, -0.02))
-            victim_ik(s, tgt, claw)
-        vl.update()
-        cam(f, -14 + 6 * ease('io', (f - 20) / 24) + 2 * ease('io', (f - 46) / 14) - 5 * ease('io', (f - 130) / 25), yaw=4 * ease('io', (f - 60) / 20),
-            shake=shake_env(f, [(8, 0.6, 5), (20, 0.25, 30), (46, 1.6, 8), (112, 0.9, 20)]) + (0.25 if 112 < f < 140 else 0))
-        vl.update()
-        over = {}
-        if not ripped:
-            Hb = V.matrix_world.inverted() @ Hw
-            over['neck'] = neck_to(Hw.to_translation())
-            out_len = 0.0
+            doll.headless = True; k = 1 - E(f, RIP + 3, RIP + 13); goals = fade(stand(D, off=vec(0, .02, -.1 * E(f, RIP, RIP + 10)), lean=-6, w=.4, wh=0), k); pins = {}
+            if f == RIP: doll.kick({'N': (0, -.5, .9), 'SL': (0, -.4, .6), 'SR': (0, -.4, .6)})
+            if f > 58: goals = lie((-.34, D + .3, .11), (-.75, 1, 0), (.1, 0, 1), .11 * E(f, 58, 72) * (1 - .7 * E(f, 88, 104)), knee=(.26, .05))
+            if f == 56: doll.kick({'N': (-.1, 1.5, 0), 'NF': (-.1, 1.5, 0), 'SL': (0, 1.3, 0), 'SR': (0, 1.7, 0), 'P': (0, .3, 0)})
+            if f in (92, 97, 118): doll.kick({'WL': (.3, 0, .9), 'KR': (0, 0, .8)})
+        if 'arm' in st and fight > 0:      # they claw at the arm that has them
+            S, e, w = st['arm']; SL, eL, wL = st['armL']; spec = {'L': (e, w, .66), 'R': (eL, wL, .7)}; hg = grips(F, doll, E(f, 9, 15) * (1 - E(f, RIP, RIP + 5)), spec)
+            for x in 'LR': goals['W' + x] = (hg[x][0], .55 * hg[x][3])
+        doll.step(goals, pins, damp=.985 if 'thud' not in st else .985 - .06 * E(f, st['thud'] + 4, st['thud'] + 20))
+        P = doll.parts()
+        if not ripped: H = P['head']; st['H'] = H.copy()
         else:
-            over['head'] = V.matrix_world.inverted() @ Hw
-            out_len = min(Rope.N * Rope.SEG, max(0, ((Hw.to_translation()) - Rope().body_line()[0]).length - 0.02))
-        skull = Hw @ Vector((0, 0.035, 0.0))  if False else (Hw @ (V.data.bones['head'].matrix_local.inverted() @ Vector((0, 0.035, 1.56))))
-        pts = rope.step(skull, out_len)
-        if not ripped: pts = [p for p in pts]
-        over.update(vert_mats(pts))
-        sc = {}
-        if ripped:
-            for n in ('VHeadStump', 'VNeckStump'): sc[n] = 1
-            sc['VMouthBlood'] = (1, 1, min(1, (f - 48) / 20))
-        return over, sc
-    return L, pose, ev
+            q0 = st['H'].copy(); piv = q0 @ REST['H0']; dq = rot(*hang_(f)) @ rot(*hang_(RIP - 1)).transposed()
+            H = T4(piv + hold(f), dq @ q0.to_3x3()) @ T4(-REST['H0'], I3)
+        # your right hand has the skull, the left braces against the shoulder until it gives
+        hr = phases(f, ready('R'), (0, 8, lambda f: GR.on(H), 'io', (.06, -.06, .05)))
+        sh = P['chest'] @ vec(-.15, -.0, 1.475)
+        brace = lambda f: aim_hand(sh + P['chest'].to_3x3() @ vec(-.01, -.1, .055), P['chest'].to_3x3() @ vec(.1, 1, -.12), P['chest'].to_3x3() @ vec(0, .15, 1), curls(26, 52, 5))
+        shove = aim_hand(vec(-.16, .62, 1.42), (.1, .8, .6), (0, -.8, .5), curls(6, 10, 8))
+        hl = phases(f, ready('L'), (1, 10, brace), (RIP + 3, RIP + 9, shove, 'out'), (62, 82, hang('L')))
+        monster_arm(F, 'R', hr, (1.1, .15, 1.0 + .5 * E(f, RIP, RIP + 10))); monster_arm(F, 'L', hl, (-1.2, .0, .9)); st['arm'], st['armL'] = F.arm['R'], F.arm['L']
+        (S, e, w), (SL, eL, wL) = F.arm['R'], F.arm['L']; amt = E(f, 9, 15) * (1 - E(f, RIP, RIP + 5)); hands = grips(F, doll, amt, {'L': (e, w, .66), 'R': (eL, wL, .7)}) if amt > 0 else None
+        doll.headless = ripped; skull = H @ vec(0, .035, 1.56); out = max(0, min(.66, (skull - rope.line(P)[0]).length - .01)) if ripped else 0
+        pts = rope.step(skull, out, P) if f >= RIP - 1 else None
+        survivor(F, doll, hands, {x: 18 + 52 * amt for x in 'LR'}, headM=H, rope=pts if ripped else None)
+        body(F, vec(0, 0, 0)); [monster_leg(F, x, foot_home(x, vec(0, 0, 0)), I3, vec(0, 0, 0)) for x in 'LR']
+        hc = H @ HC; look = lerp(hc + vec(0, 0, -.06), hc + vec(0, 0, -.27), E(f, RIP, RIP + 14)); down = E(f, 130, 140) * (1 - E(f, 152, 162)); look = look.lerp(doll.p['N'].lerp(hc, .45), down)
+        cam(F, f, look, pos=vec(0, -.03 * E(f, RIP, RIP + 12), .04 * E(f, RIP, RIP + 12)), shake=.16 * fight + .3 * E(f, 122, 124) * (1 - E(f, 134, 142)))
+        thud(doll, st, ev, f)
+        if f == RIP + 14: ev.append(dict(f=f + 8, type='pool', at='fx_neck', r=.55, grow=2.5))
+        sc = scream(f, E(f, 1, 5) * (1 if not ripped else .45), 12) if f < RIP else {'VMouth': (1.1, 1, 2.4), 'VHeadStump': 1, 'VNeckStump': 1, 'VMouthBlood': (1, 1, E(f, RIP, RIP + 25))}
+        fr.append(finish(F, sc))
+    return fr, ev
 
-def head_rest_M(): return Matrix.Translation((0, D, 0)) @ V.data.bones['head'].matrix_local
-def foot(side, M): OB[f'ik_foot.{side}'].matrix_world = M
-def foot_rest(side):
-    X = 1 if side == 'R' else -1
-    return MR.matrix_world @ hand_M((X * 0.27, 0.25, 0.06), (0, 0, 0))
-def poles(hand=None):
-    for s, X in (('R', 1), ('L', -1)): OB[f'pole_leg.{s}'].location = MR.matrix_world @ Vector((X * 0.35, 1.5, 0.9))
-    for s, X in (('R', 1), ('L', -1)): OB[f'pole.{s}'].location = MR.matrix_world @ Vector((hand or {}).get(s, (X * 1.4, 0.2, 0.9)))
-def grab_wrists(f, claw, tl='m_fore.R', tr='m_fore.L', at=0.85):
-    """the survivor's hands on the monster's forearms"""
-    for s, X, b in (('L', 1, tl), ('R', -1, tr)):
-        victim_ik(s, fwd_point(MA, b, at) + Vector((0, 0, -0.03)) + nz3(f, 40 + X, 3) * 0.015, claw)
-def held_head(f, keys, clamp_yaw=None):
-    """set the head's rotation; return the head world matrix the hands should follow (yaw clamped)"""
-    r = keys.at(f)
-    if clamp_yaw is not None:
-        set_rot(V, 'head', (r[0], r[1], max(-clamp_yaw, min(clamp_yaw, r[2])))); vl.update()
-        Hc = V.matrix_world @ VB['head'].matrix
-        set_rot(V, 'head', r); return Hc
-    set_rot(V, 'head', r); vl.update(); return V.matrix_world @ VB['head'].matrix
-
-# --- 2. Neck Snap
 def k_twist():
-    L = 140
-    HR = head_rest_M()
-    gL = HR.inverted() @ hand_M((-0.128, D - 0.1, 1.7), (0, -90, -14)); gR = HR.inverted() @ hand_M((0.128, D - 0.1, 1.7), (0, 90, 14))
-    lungeL = hand_M((-0.4, 0.2, 1.2), (30, 0, -20)); lungeR = hand_M((0.4, 0.2, 1.2), (30, 0, 20))
-    head = Ch([(0, (0, 0, 0)), (7, (-14, 0, 0), 'out'), (12, (-6, 0, 4)), (24, (-4, 2, 22)), (37, (-2, 5, 52), 'in'),
-               (40, (12, 26, 168), 'snap'), (50, (16, 28, 172)), (53, (20, 32, 188), 'snap'), (64, (22, 30, 186)), (96, (34, 30, 190)), (140, (34, 30, 190))])
-    ev = [dict(f=1, type='sound', s='scream'), dict(f=7, type='sound', s='grab'), dict(f=18, type='sound', s='strain'),
-          dict(f=40, type='sound', s='crack'), dict(f=40, type='hurt', k=0.6), dict(f=53, type='sound', s='crunch'),
-          dict(f=44, type='drip', at='fx_mouth', dur=2.4, rate=12), dict(f=40, type='blood', at='fx_mouth', n=12, v=(0, -0.6, 0.4), spread=0.5),
-          dict(f=91, type='thud'), dict(f=100, type='sound', s='growl')]
-    def pose(f):
-        reset_pose(); MR.location = (0, 0, 0)
-        VR.location = (0, D, 0); VR.rotation_euler = (0, 0, 0)
-        startle(f, 0, 7)
-        held = f < 64
-        g = ease('io', (f - 8) / 6)
-        # body: fights, then goes limp the instant it breaks
-        fight = g * (1 - ease('io', (f - 40) / 2))
-        set_rot(V, 'chest', (-8 + noise(f, 4, 2) * 5 * fight, noise(f, 5, 2) * 4 * fight, -10 * ease('io', (f - 12) / 25) * fight + noise(f, 6, 1.6) * 6 * fight))
-        kicking(f, 0.5 * fight)
-        if f >= 40: crumple(f, 41, 58, 0.45)
-        if f >= 64:
-            crumple(f, 58, 78, 1.0 - 0.95 * ease('io', (f - 76) / 14))
-            fall_back(f, 74, 91, dy=0.1, side=-35)
-            for s_, sd in (('L', 1), ('R', 2)): set_rot(V, f'thigh.{s_}', (-10 * sd, (sd - 1.5) * 20, 0))
-        if f >= 40: limp_arms(f, 1, out=10 + 25 * ease('io', (f - 74) / 16))
-        Hc = held_head(f, head, clamp_yaw=95)
-        hk = ease('io', (f - 2) / 5)
-        if held:
-            ik('L', mat_lerp(lungeL, Hc @ gL, hk)); ik('R', mat_lerp(lungeR, Hc @ gR, hk))
-        else:
-            e = ease('io', (f - 64) / 12)
-            ik('L', mat_lerp(Hc @ gL @ Matrix.Translation((0.06, -0.05, 0)), hand_M((-0.6, -0.05, 0.75), (20, 0, -25)), e))
-            ik('R', mat_lerp(Hc @ gR @ Matrix.Translation((-0.06, -0.05, 0)), hand_M((0.6, -0.05, 0.75), (20, 0, 25)), e))
-        tight = 45 + (12 if 36 < f < 64 else 0)
-        c_ = [tight] * 4 if held and f > 6 else [12] * 4
-        curl('L', c_, 6); curl('R', c_, 6)
-        poles(); vl.update()
-        grab_wrists(f, g * (1 - ease('io', (f - 40) / 3)))
-        vl.update()
-        cam(f, -14 + 2 * ease('io', (f - 12) / 20) - 30 * ease('io', (f - 66) / 26), yaw=-6 * ease('io', (f - 70) / 20),
-            shake=shake_env(f, [(7, 0.6, 5), (20, 0.12, 20), (40, 1.8, 6), (53, 0.8, 5), (91, 0.5, 5), (100, 0.6, 18)]) + (0.15 if 14 < f < 38 else 0))
-        Hw = V.matrix_world @ VB['head'].matrix
-        over = {'neck': neck_to(Hw.to_translation())}; over.update(spine_inside(Hw))
-        sc = {'VMouthBlood': (1, 1, ease('out', (f - 42) / 40))} if f > 41 else {}
-        if 2 < f < 64: sc['VMouth'] = (1, 1, 1 + 2.5 * abs(noise(f, 12, 2)) * (1 if f < 40 else 0.3))
-        return over, sc
-    return L, pose, ev
+    D = .72; doll = Doll(D); cam = Cam(); st = {}; fr = []; SN = 37; LET = 60; L = 142
+    ev = [snd(1, 'scream'), snd(7, 'grab'), snd(18, 'strain'), snd(27, 'scream2'), snd(SN + 1, 'crack'), dict(f=SN + 1, type='hurt', k=.6), dict(f=SN + 1, type='blood', at='fx_mouth', n=12, v=(0, 0, .3), spread=.5), snd(51, 'crunch'),
+          dict(f=SN + 5, type='drip', at='fx_mouth', dur=2.4, rate=12), snd(112, 'growl')]
+    yaw = Ch((7, 0), (14, 6), (20, 16), (26, 22), (30, 33), (SN - 1, 42), (SN + 3, -112, 'snap'), (50, -116), (53, -138, 'snap'), (LET, -138))
+    tilt = Ch((7, (-8, 0)), (20, (-6, 3)), (SN - 1, (-10, -8)), (SN + 3, (4, 20), 'snap'), (50, (6, 22)), (53, (8, 31), 'snap'), (LET, (12, 30)))
+    hy = Ch((7, 0), (20, 12), (SN - 1, 27), (SN + 3, -22, 'snap'), (50, -22), (53, -27, 'snap'), (LET, -27))     # the skull slips a little inside the hands
+    GL = head_grip('L', (-1, -.12, -.02), (.1, 1, .16)); GRr = head_grip('R', (1, -.12, -.02), (-.1, 1, .16))
+    cam.hit(7, .7, 5); cam.hit(SN + 1, 2.0, 6); cam.hit(51, 1.0, 5); cam.hit(112, .5, 16)
+    for f in range(L + 1):
+        F = Frame(); g = E(f, 7, 12); alive = 1 - E(f, SN, SN + 3); fight = g * alive; held = f <= LET
+        lean = -8 * E(f, 0, 6); sag = .14 * E(f, SN + 2, 54)
+        goals = stand(D, off=vec(noise(f, 3, 1.1) * .02 * fight, .03 * E(f, 0, 6), -sag), lean=lean + noise(f, 4, 1.6) * 5 * fight, twist=yaw(f) * .22 * alive + noise(f, 6, 1.5) * 5 * fight, hpitch=-8 * E(f, 1, 7), w=(.5 - .2 * fight) * (.12 + .88 * alive), wf=.6 * alive + .25, wh=.4)
+        if fight > .05: goals.update(kicks(D, f, .45 * fight))
+        goals.update(arms_goal(D, f, E(f, 0, 7, 'out') * alive, .32 * (1 - g)))
+        pins = {}
+        if held and g > 0:
+            c = T4(vec(noise(f, 61, 2) * .008 * fight, D - .02, -sag * 1.05) + REST['H0'], rot(tilt(f).x if hasattr(tilt(f), 'x') else 0, tilt(f)[1], yaw(f) + noise(f, 62, 5) * 2 * fight)) @ T4(-REST['H0'], I3)
+            Hp = mlerp(doll.parts()['head'], c, g if f < 13 else 1); pins = {k: Hp @ REST[k] for k in HEAD}
+        if f > SN: doll.neck_loose = E(f, SN, SN + 4)
+        if f > LET: goals = lie((.1, D + .22, .12), (.45, 1, 0), (-.3, 0, 1), .08 * E(f, LET + 4, LET + 20) * (1 - .7 * E(f, LET + 34, LET + 50)), knee=(.2, .06), wh=.03 * E(f, LET + 4, LET + 20) * (1 - .7 * E(f, LET + 34, LET + 50)))
+        if f == LET + 1: doll.kick({'N': (.55, .75, 0), 'SL': (.5, .5, 0), 'SR': (.5, .9, 0), 'P': (.1, .1, 0), 'H1': (.5, .8, 0)})
+        if f == 100: doll.kick({'WL': (.1, 0, .5), 'KL': (0, 0, .4)})
+        amt = E(f, 8, 14) * (1 - E(f, SN + 1, SN + 6))
+        if 'aR' in st and amt > 0:
+            hg = grips(F, doll, amt, {'L': (st['aR'][1], st['aR'][2], .72), 'R': (st['aL'][1], st['aL'][2], .72)})
+            for x in 'LR': goals['W' + x] = (hg[x][0], .55 * amt)
+        doll.step(goals, pins, damp=.985 if 'thud' not in st else .985 - .06 * E(f, st['thud'] + 4, st['thud'] + 20)); P = doll.parts(); H = P['head']
+        # the hands turn with the skull, but only as far as wrists go
+        Hh = T4(H @ HC, rot(tilt(f)[0], tilt(f)[1] * .7, hy(f))) @ T4(-HC, I3); Hh = mlerp(H, Hh, g)
+        if held: st['Hh'] = Hh.copy()
+        op = lambda h, X: aim_hand(vec(X * .36, .5, 1.42), (X * .12, 1, .35), (X * .25, -.3, 1), curls(8, 12, 7))      # let go: both hands open outwards
+        hl = phases(f, ready('L'), (0, 7, lambda f: GL.on(Hh if held else st['Hh']), 'io', (-.08, 0, .04)), (LET, LET + 7, lambda f: op(GL.on(st['Hh']), -1), 'out'), (LET + 7, LET + 28, hang('L')))
+        hr = phases(f, ready('R'), (0, 7, lambda f: GRr.on(Hh if held else st['Hh']), 'io', (.08, 0, .04)), (LET, LET + 7, lambda f: op(GRr.on(st['Hh']), 1), 'out'), (LET + 7, LET + 28, hang('R')))
+        monster_arm(F, 'L', hl, (-1.2, .05, 1.1)); monster_arm(F, 'R', hr, (1.2, .05, 1.1)); st['aL'], st['aR'] = F.arm['L'], F.arm['R']
+        hands = grips(F, doll, amt, {'L': (F.arm['R'][1], F.arm['R'][2], .72), 'R': (F.arm['L'][1], F.arm['L'][2], .72)}) if amt > 0 else None
+        survivor(F, doll, hands, {x: 18 + 52 * amt for x in 'LR'})
+        body(F, vec(0, 0, 0)); [monster_leg(F, x, foot_home(x, vec(0, 0, 0)), I3, vec(0, 0, 0)) for x in 'LR']
+        hc = H @ HC; look = lerp(hc + vec(0, 0, -.09), hc.lerp(doll.p['P'], .45), E(f, LET, LET + 16)); cam(F, f, look, shake=.14 * fight + .25 * E(f, 20, SN) * alive, lag=.28)
+        thud(doll, st, ev, f)
+        sc = scream(f, E(f, 1, 5) * alive) if alive > .02 else {'VMouth': (1.1, 1, 2.2)}
+        if f > SN: sc['VMouthBlood'] = (1, 1, E(f, SN + 2, SN + 40, 'out'))
+        fr.append(finish(F, sc))
+    return fr, ev
 
-# --- 3. Eye Gouge
 def k_eyes():
-    L = 155
-    HR = head_rest_M()
-    lungeL = hand_M((-0.4, 0.2, 1.2), (30, 0, -20)); lungeR = hand_M((0.42, 0.15, 1.25), (20, 0, 15))
-    gL = HR.inverted() @ hand_M((-0.05, D - 0.1, 1.86), (-25, 0, -8))            # a fist in their hair, pulling the head back
-    YAW = 14
-    def gR(a):   # two claws at the eyes; a = how far in (m)
-        d = Vector((-0.3, 0.55, 0.45)).normalized()      # up and in from below-right, under your line of sight
-        tip = Vector((0, D - 0.098, 1.697)) + d * a
-        return HR.inverted() @ Matrix.LocRotScale(tip - d * 0.335, d.to_track_quat('Y', 'Z'), Vector((1, 1, 1)))
-    depth = Ch([(0, -0.25), (10, -0.12, 'out'), (18, -0.07), (25, -0.02, 'in'), (29, 0.034, 'snap'), (76, 0.038), (81, -0.1, 'snap'), (90, -0.14)])
-    head = Ch([(0, (0, 0, 0)), (7, (-14, 0, 0), 'out'), (11, (-20, 0, 0)), (20, (-24, 0, -10)), (26, (-22, 0, 8)), (29, (-30, 0, 0), 'snap'),
-               (76, (-26, 0, 0)), (82, (6, 0, 0), 'snap'), (100, (20, 0, 0)), (118, (-10, 0, 10)), (155, (-6, 0, 14))])
-    ev = [dict(f=1, type='sound', s='scream'), dict(f=7, type='sound', s='grab'),
-          dict(f=29, type='sound', s='squelch'), dict(f=29, type='blood', at='fx_eye.L', n=28, v=(0.3, -0.8, 0.5), spread=0.9), dict(f=29, type='blood', at='fx_eye.R', n=28, v=(-0.3, -0.8, 0.5), spread=0.9),
-          dict(f=29, type='hurt', k=0.7), dict(f=31, type='sound', s='scream2'), dict(f=31, type='spurt', at='fx_eye.L', dur=1.5, rate=22, v=(0, -1.2, 0.3)), dict(f=31, type='spurt', at='fx_eye.R', dur=1.5, rate=22, v=(0, -1.2, 0.3)),
-          dict(f=48, type='sound', s='squelch'), dict(f=64, type='sound', s='squelch'),
-          dict(f=82, type='sound', s='rip'), dict(f=82, type='blood', at='fx_eye.L', n=30, v=(0, -1.6, 0.4), spread=1.0), dict(f=82, type='blood', at='fx_eye.R', n=30, v=(0, -1.6, 0.4), spread=1.0),
-          dict(f=84, type='drip', at='fx_eye.L', dur=3.5, rate=9), dict(f=84, type='drip', at='fx_eye.R', dur=3.5, rate=9),
-          dict(f=118, type='thud'), dict(f=120, type='pool', at='fx_head', r=0.45, grow=2.5), dict(f=126, type='sound', s='growl')]
-    def pose(f):
-        reset_pose(); MR.location = (0, 0, 0)
-        startle(f, 0, 7)
-        g = ease('io', (f - 8) / 6)
-        conv = ease('io', (f - 29) / 3) * (1 - ease('io', (f - 80) / 6))     # convulsing while the claws are in
-        fight = g * (1 - ease('io', (f - 29) / 3)) + conv * 0.5
-        sway = Vector((noise(f, 31, 1.2) * 0.03 * (1 - ease('io', (f - 100) / 8)), 0.22 * ease('out', (f - 84) / 16), 0))
-        if f < 102: VR.location = Vector((0, D, 0)) + sway; VR.rotation_euler = (0, 0, R(noise(f, 33, 1) * 6 * ease('io', (f - 84) / 10)))
-        else: fall_back(f, 101, 118, y0=D + 0.22, dy=0.1, side=10)
-        set_rot(V, 'chest', (-12 + noise(f, 4, 3) * 8 * fight, noise(f, 5, 3) * 6 * fight, noise(f, 6, 2.4) * 10 * fight))
-        set_rot(V, 'spine', (-8 + noise(f, 7, 3) * 6 * conv, 0, 0))
-        kicking(f, 0.4 * g * (1 - ease('io', (f - 84) / 4)) + 0.6 * conv, seed=3)
-        if 30 < f < 84: crumple(f, 34, 60, 0.15)
-        if f >= 84: crumple(f, 84, 100, 0.15 - 0.15 * ease('io', (f - 84) / 14))
-        if f > 106: limp_arms(f, 1, out=30)
-        Hw = held_head(f, head)
-        hk = ease('io', (f - 2) / 5)
-        if f < 84: ik('L', mat_lerp(lungeL, Hw @ gL, hk))
-        else: ik('L', mat_lerp(Hw @ gL, hand_M((-0.6, -0.05, 0.75), (20, 0, -25)), ease('io', (f - 84) / 10)))
-        wig = nz3(f, 50, 3.5) * 0.006 * conv
-        M = Hw @ gR(depth.at(f)) @ Matrix.Translation(wig) @ Euler((R(noise(f, 52, 3) * 5 * conv), 0, R(noise(f, 53, 3) * 5 * conv))).to_matrix().to_4x4()
-        rk = ease('io', (f - 4) / 8)
-        ik('R', mat_lerp(lungeR, M, rk) if f < 81 else mat_lerp(M, hand_M((0.6, -0.05, 0.75), (20, 0, 25)), ease('io', (f - 81) / 9)))
-        curl('L', [40, 70, 75, 70] if 7 < f < 84 else [12] * 4, 4)
-        curl('R', [80, 0, 4, 95] if f > 8 else [10] * 4, 11)
-        poles({'L': (-1.4, 0.1, 1.6), 'R': (1.2, 0.0, 0.4)}); vl.update()
-        if f < 84:
-            for s_, X, b, at in (('L', 1, 'm_fore.R', 0.45), ('R', -1, 'm_fore.L', 0.55)):
-                victim_ik(s_, fwd_point(MA, b, at) + Vector((0, 0, -0.03)) + nz3(f, 40 + X, 3) * 0.015, fight * 0.9 + conv * 0.1)
-        else:   # their hands go to their face
-            fe = ease('io', (f - 86) / 8) * (1 - ease('io', (f - 108) / 6))
-            for s, X in (('L', 1), ('R', -1)):
-                victim_ik(s, OB[f'fx_eye.{s}'].matrix_world.to_translation() + Vector((X * 0.03, -0.09, -0.06)), fe)
-        vl.update()
-        cam(f, -15 + 1 * ease('io', (f - 10) / 15) - 28 * ease('io', (f - 104) / 22),
-            shake=shake_env(f, [(7, 0.6, 5), (29, 1.4, 8), (48, 0.5, 4), (64, 0.5, 4), (82, 1.2, 6), (118, 0.5, 5), (126, 0.6, 18)]) + 0.25 * conv)
-        Hw = V.matrix_world @ VB['head'].matrix
-        over = {'neck': neck_to(Hw.to_translation())}; over.update(spine_inside(Hw))
-        popped = f >= 29
-        sc = {}
-        for s in 'LR':
-            if popped: sc[f'VEye.{s}'] = 1e-4; sc[f'VPupil.{s}'] = 1e-4; sc[f'VSocket.{s}'] = 1; sc[f'VTear.{s}'] = (1, 1, ease('out', (f - 30) / 50))
-            elif f > 12:   # eyes wide
-                sc[f'VEye.{s}'] = (1.15, 1, 1.25)
-        if 2 < f < 110: sc['VMouth'] = (1.2, 1, 1 + 3 * abs(noise(f, 12, 2.5)) * (0.5 + conv))
-        return over, sc
-    return L, pose, ev
+    D = .72; doll = Doll(D); cam = Cam(); st = {}; fr = []; IN = 31; OUT = 80; L = 165
+    GL = head_grip('L', (-1, .02, .12), (.12, 1, .3))
+    EYE = {x: vec(X * .036, -.094, 1.697) for x, X in (('L', 1), ('R', -1))}; d = vec(-.42, .66, .5).normalized()
+    ev = [snd(1, 'scream'), snd(7, 'grab'), snd(22, 'whimper'), snd(IN, 'squelch')] + [dict(f=IN, type='blood', at='fx_eye.' + x, n=26, v=(0, -.8, .4), spread=.8) for x in 'LR'] + [dict(f=IN, type='hurt', k=.7), snd(IN + 2, 'scream2')] + \
+         [dict(f=IN + 2, type='spurt', at='fx_eye.' + x, dur=1.4, rate=20, v=(0, -1.0, .2)) for x in 'LR'] + [snd(48, 'squelch'), snd(64, 'squelch'), snd(OUT, 'rip')] + [dict(f=OUT, type='blood', at='fx_eye.' + x, n=30, v=(0, -1.5, .4), spread=.9) for x in 'LR'] + \
+         [dict(f=OUT + 2, type='drip', at='fx_eye.' + x, dur=3, rate=9) for x in 'LR'] + [snd(92, 'whimper'), snd(140, 'growl')]
+    depth = Ch((4, -.2), (12, -.13), (20, -.075), (26, -.05), (IN - 3, -.085), (IN, .03, 'in'), (44, .034), (50, .024), (56, .042), (66, .03), (OUT - 3, .044), (OUT + 3, -.15, 'out'), (95, -.17))
+    ang = Ch((7, (-6, 0, 0)), (14, (-12, 0, -9)), (20, (-10, 3, 9)), (26, (-13, 0, -7)), (IN, (-15, 0, 0)), (IN + 3, (-24, 0, 0)), (46, (-14, 5, 7)), (56, (-18, -5, -8)), (68, (-13, 4, 6)), (OUT, (-12, 0, 0)), (OUT + 4, (-2, 0, 0)))
+    def claw(H, f, wig):
+        dd = depth(f); tip = (EYE['L'] + EYE['R']) / 2 + d * dd; h = aim_hand(tip - d * .315 + wig, d, (-.1, -.55, .8), curls(88, 99)); h.f[0] = (R(-15), -R(60), -R(78))
+        for q, x in ((1, 'R'), (2, 'L')): point_finger('R', h, q, EYE[x] + d * dd + vec(0, 0, .01) * (dd < -.02))
+        return h.on(H)
+    cam.hit(7, .7, 5); cam.hit(IN, 1.6, 8); cam.hit(48, .4, 4); cam.hit(64, .4, 4); cam.hit(OUT, 1.2, 6); cam.hit(140, .5, 16)
+    for f in range(L + 1):
+        F = Frame(); g = E(f, 7, 12); held = f < OUT + 3; conv = E(f, IN, IN + 2) * (1 - E(f, OUT, OUT + 4)); fight = g * (1 - E(f, OUT, OUT + 3)); FALL = 106
+        up = 1 - E(f, FALL, FALL + 9); stag = E(f, OUT + 2, FALL, 'out')
+        goals = stand(D, off=vec(noise(f, 3, 1.1) * .02 * fight + .06 * math.sin((f - OUT) * .3) * stag, .03 * E(f, 0, 6) + .2 * stag, -.03 * conv - .05 * stag), lean=-7 * E(f, 0, 6) + 14 * stag * (1 - E(f, 98, FALL + 4) * 2.2) + noise(f, 4, 2.4) * (4 * fight + 4 * conv), twist=noise(f, 6, 2.2) * (6 * fight + 7 * conv), hpitch=-6 * E(f, 1, 7) + 16 * stag, hyaw=noise(f, 8, 2) * 12 * stag, w=.45 * up, wh=.4 * up, wf=.6 * up * (1 - .4 * conv))
+        if fight > .05: goals.update(kicks(D, f, .35 * fight + .3 * conv))
+        elif f < FALL + 6:   # stumbling steps back
+            for x, X, ph in (('L', 1, 0), ('R', -1, 11)):
+                t = max(0, min(1, (f - OUT - 2 - ph) / 11)); o = .2 * ease('io', t); goals['A' + x] = (vec(X * .13, D + .01 + o, .09 + .1 * math.sin(math.pi * t)), .5 * up); goals['T' + x] = (goals['A' + x][0] + vec(X * .02, -.14, -.06), .3 * up)
+        goals.update(arms_goal(D, f, E(f, 0, 7, 'out'), .32 * (1 - g)) if f < 13 else {})
+        pins = {}
+        if held and g > 0:
+            c = T4(vec(noise(f, 61, 3) * (.006 * fight + .006 * conv), D - .01, -.025 * conv) + REST['H0'], rot(*(ang(f) + vec(noise(f, 63, 5), 0, noise(f, 62, 5)) * 1.6 * conv))) @ T4(-REST['H0'], I3)
+            Hp = mlerp(doll.parts()['head'], c, g if f < 13 else 1); pins = {k: Hp @ REST[k] for k in HEAD}
+        if f > FALL: goals.update(lie((.05, D + .5, .11), (.18, 1, 0), (-.2, 0, 1), .12 * E(f, FALL + 3, FALL + 16) * (1 - .7 * E(f, FALL + 32, FALL + 46)), knee=(.05, .28)) if f > FALL + 5 else {})
+        if f == FALL: doll.kick({'N': (.1, .8, 0), 'SL': (0, .7, 0), 'SR': (.1, .8, 0), 'H1': (.1, .9, 0)})
+        if f in (138, 146): doll.kick({'WR': (-.2, 0, .8), 'KL': (0, 0, .9)})
+        amt = E(f, 8, 14) * (1 - E(f, OUT, OUT + 5)); face = E(f, OUT + 6, OUT + 15) * (1 - E(f, FALL + 4, FALL + 16))
+        spec = lambda a, b: {'L': (a[1], a[2], .74), 'R': (b[1], b[2], .68)}
+        if 'aR' in st and amt > 0:
+            hg = grips(F, doll, amt, spec(st['aR'], st['aL']))
+            for x in 'LR': goals['W' + x] = (hg[x][0] + nz3(f, 70, 3) * .02 * conv, .55 * amt)
+        def cover(P, x):   # palms pressed over the eyes, elbows out
+            X = 1 if x == 'L' else -1; H = P['head']; m = H.to_3x3(); palm = H @ vec(X * .042, -.142, 1.672); dr = m @ vec(-X * .34, .1, 1); return palm - dr.normalized() * .05, dr, m @ vec(X * .1, -1, .1), face
+        if face > 0:
+            P0 = doll.parts()
+            for x, X in (('L', 1), ('R', -1)): goals['W' + x] = (cover(P0, x)[0], .6 * face); goals['E' + x] = (P0['chest'] @ vec(X * .33, -.2, 1.2), .25 * face)
+        doll.step(goals, pins, damp=.985 if 'thud' not in st else .985 - .06 * E(f, st['thud'] + 4, st['thud'] + 20)); P = doll.parts(); H = P['head']
+        if held: st['H'] = H.copy()
+        wig = vec(noise(f, 52, 3), 0, noise(f, 53, 3)) * .006 * conv
+        hl = phases(f, ready('L'), (0, 7, lambda f: GL.on(st['H']), 'io', (-.08, 0, .04)), (OUT + 1, OUT + 7, lambda f: Hand(GL.on(st['H']).w + vec(-.13, -.08, .02), GL.on(st['H']).m, curls(4, 8, 6)), 'out'), (OUT + 9, OUT + 30, hang('L')))
+        two = [(R(-15), -R(60), -R(78)), (R(4), -R(8), -R(16)), (-R(4), -R(8), -R(16)), (0, -R(88), -R(99))]
+        show = aim_hand(vec(.25, .5, 1.52), (-.22, .5, 1), (.25, .9, -.3), two)     # you look at what is on your claws
+        hr = phases(f, ready('R'), (3, 14, lambda f: claw(st['H'], f, wig), 'io', (.05, -.05, -.05)), (OUT + 3, OUT + 13, show), (108, 128, hang('R')))
+        monster_arm(F, 'L', hl, (-1.2, .05, 1.1)); monster_arm(F, 'R', hr, (.7, .1, .2)); st['aL'], st['aR'] = F.arm['L'], F.arm['R']
+        hands = grips(F, doll, amt, spec(F.arm['R'], F.arm['L'])) if amt > 0 else {x: cover(P, x) for x in 'LR'} if face > 0 else None
+        survivor(F, doll, hands, {x: 18 + 52 * amt - 6 * face for x in 'LR'})
+        body(F, vec(0, 0, 0)); [monster_leg(F, x, foot_home(x, vec(0, 0, 0)), I3, vec(0, 0, 0)) for x in 'LR']
+        hc = H @ HC; look = lerp(hc + vec(0, 0, -.09), hc.lerp(doll.p['P'], .4), E(f, FALL, FALL + 14)); cam(F, f, look, shake=.14 * fight + .3 * conv)
+        thud(doll, st, ev, f)
+        if f == FALL + 18: ev.append(dict(f=f, type='pool', at='fx_head', r=.4, grow=2.5))
+        sc = scream(f, E(f, 1, 5) * (.7 + .5 * conv) * (1 - .6 * E(f, OUT, FALL)) * (1 - E(f, FALL + 8, FALL + 16) * .7))
+        for x in 'LR':
+            if f >= IN: sc |= {'VEye.' + x: 1e-4, 'VPupil.' + x: 1e-4, 'VSocket.' + x: 1, 'VTear.' + x: (1, 1, E(f, IN, IN + 45, 'out'))}
+            elif f > 3: sc |= {'VEye.' + x: (1.12, 1, 1.35), 'VPupil.' + x: .8}
+        fr.append(finish(F, sc))
+    return fr, ev
 
-# --- 4. Punch & Stomp
 def k_stomp():
-    L = 165
-    st = {}
-    lungeL = hand_M((-0.42, 0.2, 1.25), (30, 0, -20))
-    rest_R = hand_M((0.42, 0.25, 1.3), (20, 0, 20))
-    wind = hand_M((0.55, -0.08, 1.58), (10, -20, 35))
-    hit = hand_M((0.03, D - 0.27, 1.69), (4, -70, -6))                       # knuckles in the face
-    thru = hand_M((0.0, D - 0.17, 1.72), (4, -75, -8))
-    away_R = hand_M((0.7, -0.15, 0.45), (20, 0, 30)); away_L = hand_M((-0.7, -0.15, 0.45), (20, 0, -30))
-    mr_y = Ch([(0, 0.0), (34, 0.0), (47, 0.85, 'io'), (60, 1.7, 'io'), (96, 1.7), (108, 2.3, 'io')])
-    head = Ch([(0, (0, 0, 0)), (7, (-14, 0, 0), 'out'), (11, (-10, 0, 0)), (14, (-50, 6, -14), 'snap'), (30, (-10, 0, -10)), (34, (-2, 0, -14)),
-               (48, (14, 0, -8)), (66, (22, 0, 0)), (79, (-6, 0, 8), 'snap'), (100, (-10, 0, 12)), (115, (-10, 0, 20), 'snap'), (165, (-10, 0, 20))])
-    ev = [dict(f=1, type='sound', s='growl'), dict(f=4, type='sound', s='scream'), dict(f=12, type='sound', s='punch'), dict(f=12, type='hurt', k=0.35),
-          dict(f=12, type='blood', at='fx_mouth', n=30, v=(0, 1.4, 0.8), spread=0.9), dict(f=30, type='thud'),
-          dict(f=40, type='step'), dict(f=53, type='step'), dict(f=103, type='step'), dict(f=50, type='sound', s='whimper'),
-          dict(f=79, type='sound', s='crunch'), dict(f=79, type='hurt', k=0.5), dict(f=79, type='blood', at='fx_mouth', n=34, v=(0, 0, 1.8), spread=0.8),
-          dict(f=115, type='sound', s='splat'), dict(f=115, type='hurt', k=0.8), dict(f=115, type='blood', at='fx_head', n=80, v=(0, 0, 1.2), spread=2.2),
-          dict(f=116, type='pool', at='fx_head', r=0.75, grow=2), dict(f=140, type='sound', s='roar')]
-    def pose(f):
-        reset_pose()
-        steps = [(34, 47), (47, 60), (96, 108)]
-        bob = sum(-0.045 * math.sin(math.pi * (f - a) / (b - a)) for a, b in steps if a <= f <= b)
-        MR.location = (0.24 * ease('io', (f - 34) / 26), mr_y.at(f), bob)
-        if f < 12: VR.location = (0, D, 0); VR.rotation_euler = (0, 0, 0); startle(f, 0, 7)
+    D = .85; doll = Doll(D); cam = Cam(); st = {}; fr = []; HIT = 13; S1 = 84; S2 = 122; L = 172
+    ev = [snd(1, 'growl'), snd(3, 'scream'), snd(HIT, 'punch'), dict(f=HIT, type='hurt', k=.35), dict(f=HIT, type='blood', at='fx_mouth', n=32, v=(.3, 1.2, .8), spread=.9), dict(f=HIT + 4, type='drip', at='fx_mouth', dur=2, rate=9), snd(58, 'whimper'),
+          snd(S1, 'crunch'), dict(f=S1, type='hurt', k=.5), dict(f=S1, type='blood', at='fx_mouth', n=34, v=(0, 0, 1.8), spread=.8), snd(S1 + 6, 'scream2'), snd(S2, 'splat'), dict(f=S2, type='hurt', k=.8), dict(f=S2, type='blood', at='fx_head', n=80, v=(0, 0, 1.2), spread=2.2),
+          dict(f=S2 + 1, type='pool', at='fx_head', r=.7, grow=2), snd(148, 'roar')]
+    cam.hit(HIT, 1.5, 5); cam.hit(S1, 1.8, 6); cam.hit(S2, 2.3, 7); cam.hit(148, .8, 18)
+    fist = curls(88, 99); fist[0] = (0, -R(84), -R(99)); plan = {}
+    foot = {x: foot_home(x, vec(0, 0, 0)) for x in 'LR'}; root = vec(0, 0, 0)
+    for f in range(L + 1):
+        F = Frame(); goals, pins = {}, {}
+        if f < HIT:
+            goals = stand(D, off=(0, .05 * E(f, 0, 7), 0), lean=-8 * E(f, 0, 7), hpitch=-6 * E(f, 1, 8), hyaw=-8 * E(f, 2, 8), w=.5); goals.update(arms_goal(D, f, E(f, 1, 9), .3, spread=.24))
         else:
-            fall_back(f, 12, 30, dy=0.25, side=-8)
-            fl = ease('out', (f - 12) / 5) * (1 - ease('io', (f - 24) / 8))      # arms fly up as they go over
-            for s, X in (('L', 1), ('R', -1)):
-                set_rot(V, f'upperarm.{s}', (-100 * fl - 10, -X * (25 + 45 * fl), 0)); set_rot(V, f'forearm.{s}', (-30 * fl, 0, 0))
-            for s in 'LR': set_rot(V, f'thigh.{s}', (-35 * fl, 0, 0)); set_rot(V, f'shin.{s}', (25 * fl, 0, 0))
-            if f >= 30:
-                limp_arms(f, 1, out=35)
-                # it comes closer: they try to sit up and push it away
-                beg = ease('io', (f - 44) / 14) * (1 - ease('in', (f - 77) / 2))
-                set_rot(V, 'spine', (28 * beg, 0, 0)); set_rot(V, 'chest', (14 * beg, 0, 0))
-                set_rot(V, 'upperarm.R', (-120 * beg - 8, 20, 0)); set_rot(V, 'forearm.R', (-20 * beg, 0, 0)); set_rot(V, 'hand.R', (-30 * beg + noise(f, 70, 3) * 10 * beg, 0, 0))
-                for s, sd in (('L', 71), ('R', 72)):
-                    set_rot(V, f'thigh.{s}', (-25 * beg + noise(f, sd, 1) * 6 * beg, 0, 0)); set_rot(V, f'shin.{s}', (45 * beg, 0, 0))
-                jolt = sum(math.exp(-(f - h) / 3) for h in (79, 115) if f >= h)
-                twitch = sum(math.exp(-(f - h) / 2.5) * math.sin((f - h) * 2.2) for h in (85, 92, 121, 132, 150) if f >= h)
-                for s, X in (('L', 1), ('R', -1)):
-                    set_rot(V, f'upperarm.{s}', (-8 - 55 * jolt - 15 * twitch, -X * 35, 0)); set_rot(V, f'forearm.{s}', (-40 * jolt, 0, 0))
-                set_rot(V, 'thigh.L', (-20 * jolt - 12 * twitch, 0, 0)); set_rot(V, 'shin.L', (30 * jolt + 15 * twitch, 0, 0))
-        held_head(f, head)
-        # the right fist
-        if f < 9: ik('R', mat_lerp(mat_lerp(rest_R, wind, ease('out', f / 9)), wind, 0))
-        elif f < 12: ik('R', mat_lerp(wind, hit, ease('in', (f - 9) / 3)))
-        elif f < 16: ik('R', mat_lerp(hit, thru, ease('out', (f - 12) / 4)))
-        else: ik('R', mat_lerp(thru, away_R, ease('io', (f - 16) / 14)) if f < 40 else MR.matrix_world @ away_R)
-        ik('L', mat_lerp(lungeL, hand_M((-0.46, 0.5, 1.4), (60, 0, -10)), ease('io', f / 8)) if f < 16 else
-               (mat_lerp(hand_M((-0.46, 0.5, 1.4), (60, 0, -10)), away_L, ease('io', (f - 16) / 14)) if f < 40 else MR.matrix_world @ away_L))
-        curl('R', [60, 100, 105, 100]); curl('L', [20, 30, 30, 30] if f < 20 else [50] * 4, 3)
-        vl.update()
-        # where they lie, once they are down
-        if f >= 60 and 'chest' not in st:
-            st['chest'] = Vector((0.0, 2.45, 0.19)); st['head'] = Vector((0.0, 2.76, 0.12))   # where they lie, once flat
-        # the feet: two strides in, then the right one does the work
-        def stride(side, a, b, y0, y1):
-            X = 1 if side == 'R' else -1
-            t = ease('io', (f - a) / (b - a))
-            return hand_M((X * 0.3 + 0.24 * ease('io', (f - 34) / 26), y0 + (y1 - y0) * t, 0.06 + 0.28 * math.sin(math.pi * t) * (a <= f <= b)), (-25 * math.sin(math.pi * t) * (a <= f <= b), 0, 0))
-        if f < 47: lf = stride('L', 34, 47, 0.25, 1.95)
-        elif f < 96: lf = stride('L', 34, 47, 1.95, 1.95)
-        else: lf = stride('L', 96, 108, 1.95, 2.55)
-        foot('L', lf)
-        if f < 60: foot('R', stride('R', 47, 60, 0.25, 1.95))
-        else:
-            up1 = hand_M((0.3, 2.2, 0.85), (55, 0, 0)); up2 = hand_M((0.3, 2.65, 0.9), (55, 0, 0))
-            c1 = Matrix.LocRotScale(st['chest'], Euler((R(10), 0, R(10))).to_quaternion(), Vector((1, 1, 1)))
-            c2 = Matrix.LocRotScale(st['head'], Euler((R(5), 0, R(-6))).to_quaternion(), Vector((1, 1, 1)))
-            home = hand_M((0.54, 2.55, 0.06), (0, 0, 0))
-            path = [(60, hand_M((0.54, 1.95, 0.06), (0, 0, 0)), 'io'), (72, up1, 'out'), (76, up1, 'io'), (79, c1, 'in'),
-                    (90, c1 @ Euler((0, 0, R(18))).to_matrix().to_4x4(), 'io'), (102, up2, 'out'), (111, up2, 'io'), (115, c2, 'in'),
-                    (126, c2 @ Euler((0, 0, R(-20))).to_matrix().to_4x4(), 'io'), (140, home, 'io')]
-            M = path[-1][1]
-            for (a, A, _), (b, B, e) in zip(path, path[1:]):
-                if a <= f <= b: M = mat_lerp(A, B, ease(e, (f - a) / (b - a))); break
-            foot('R', M)
-        poles()
-        for s, X in (('R', 1), ('L', -1)): OB[f'pole_leg.{s}'].location = MR.matrix_world @ Vector((X * 1.1, 1.1, 1.3))
-        vl.update()
-        hits = [(12, 1.5, 5), (30, 0.5, 4), (40, 0.25, 4), (53, 0.25, 4), (79, 1.8, 6), (103, 0.25, 4), (115, 2.2, 7), (140, 0.9, 20)]
-        cam(f, -12 - 4 * ease('io', (f - 12) / 10) - 48 * ease('io', (f - 34) / 26) - 8 * ease('io', (f - 96) / 14) + 10 * ease('io', (f - 140) / 20),
-            yaw=6 * ease('out', f / 9) * (1 - ease('io', (f - 9) / 6)), shake=shake_env(f, hits) + (0.3 if 140 < f < 160 else 0))
-        Hw = V.matrix_world @ VB['head'].matrix
-        over = {'neck': neck_to(Hw.to_translation())}; over.update(spine_inside(Hw))
-        if f >= 115:
-            k = ease('snap', (f - 115) / 2)
-            set_scale(V, 'head', (1 + 0.6 * k, 1 + 0.2 * k, 1 - 0.75 * k)); vl.update()
-        sc = {'VMouthBlood': (1, 1, ease('out', (f - 13) / 25))} if f > 12 else {}
-        if f >= 115:
-            for s in 'LR': sc[f'VSocket.{s}'] = 1; sc[f'VEye.{s}'] = (1.3, 1, 0.4)
-        if 2 < f < 79: sc['VMouth'] = (1.1, 1, 1 + 2 * abs(noise(f, 12, 2)))
-        return over, sc
-    return L, pose, ev
-
+            k = 1 - E(f, HIT, HIT + 4); goals = fade(stand(D, off=(0, .05, 0), lean=-8, w=.4, wh=.05, wf=.5), k)
+            if f > HIT + 7: goals = lie((0, D + .5, .11), (.05, 1, 0), (0, 0, 1), .13 * E(f, HIT + 7, HIT + 20) * (1 - E(f, 46, 54)), knee=(.12, .03))
+            if f == HIT: doll.kick({'H1': (.9, 3.4, .5), 'HF': (1.6, 3.6, .8), 'H0': (.6, 2.8, .4), 'N': (.25, 1.9, .5), 'SL': (.1, 1.5, .4), 'SR': (.4, 2.2, .4), 'NF': (.2, 1.8, .4), 'P': (0, .5, .2), 'WL': (.8, -.3, 1.6), 'WR': (-.8, -.3, 1.6)})
+        if f == 44:   # they are down: plan the walk to them
+            plan = dict(P=doll.p['P'].copy(), N=doll.p['N'].copy()); u = (plan['N'] - plan['P']); u.z = 0; plan['u'] = u.normalized(); plan['side'] = plan['u'].cross(vec(0, 0, 1))
+            plan['r1'] = plan['P'] + plan['u'] * -.12 + vec(.1, 0, 0); plan['r1'].z = 0; plan['r2'] = plan['r1'] + plan['u'] * .42
+        beg = E(f, 48, 60) * (1 - E(f, S1 - 1, S1 + 1)); hurt_ = E(f, S1 + 4, S1 + 14) * (1 - E(f, S2 - 1, S2))
+        if plan and beg > 0:     # they push up on one elbow and hold a hand out
+            u, p0 = plan['u'], plan['P']; s_ = plan['side']; n = p0 + u * .42 + vec(0, 0, .3) + nz3(f, 80, 1.5) * .02
+            goals = lie(vec(p0.x, p0.y, .11), u, (0, 0, 1), .2 * beg, legs=.8, knee=(.3, .04)); goals |= {'N': (n, .16 * beg), 'H0': (n + u * .04 + vec(0, 0, .1), .16 * beg), 'H1': (n + u * .08 + vec(0, 0, .31), .16 * beg), 'HF': (n - u * .05 + vec(0, 0, .2), .16 * beg), 'WL': (n - u * .32 + s_ * .12 + vec(0, 0, .32) + nz3(f, 82, 2.4) * .04, .2 * beg),
+                     'WR': (p0 + u * .25 - s_ * .34 + vec(0, 0, .035), .3 * beg)}
+            sh_ = {k: n + REST[k].x * s_ + vec(0, 0, -.04) for k in ('SL', 'SR')}; goals |= {k: (v, .16 * beg) for k, v in sh_.items()}; goals['NF'] = (n + vec(0, 0, .06) - u * .14, .16 * beg)
+        if plan and f > S1 - 2: goals.update(lie(plan['P'] * 1.0 + vec(0, 0, .11 - plan['P'].z), plan['u'], (0, 0, 1), .16 * (1 - .7 * E(f, S2 + 20, S2 + 34)), knee=(.07, .04)))
+        # ---- your body: root, feet
+        wk = lambda a, b: (E(f, a, b), bell(f, a, b))
+        if plan:
+            r1, r2 = plan['r1'], plan['r2']; a, ba = wk(46, 58); b, bb = wk(57, 69); c, bc = wk(100, 112)
+            root = r1 * (.5 * a + .5 * b) + (r2 - r1) * c + vec(0, 0, -.03 * (ba + bb + bc)); home = lambda x, r: foot_home(x, Vector((r.x, r.y, 0)))
+            foot['L'] = foot_home('L', vec(0, 0, 0)).lerp(home('L', r1), a).lerp(home('L', r2), c) + vec(-.04 * a, 0, .2 * ba + .14 * bc); foot['R'] = foot_home('R', vec(0, 0, 0)).lerp(home('R', r1), b) + vec(.04 * b, 0, .2 * bb)
+        footm = {'L': rot(-22 * (bell(f, 46, 58) + bell(f, 100, 112))), 'R': rot(-22 * bell(f, 57, 69))}
+        if plan and f > 70:
+            if f <= S1 - 5: st['c'] = plan['P'] + plan['u'] * .36
+            chest = Vector((st['c'].x, st['c'].y, .325)); 
+            if f <= S2 - 6: hh = (doll.p['H0'] + doll.p['H1']) / 2; st['h'] = Vector((hh.x, hh.y, .13))
+            back = plan['u'] * -.1; hi1 = root + plan['u'] * .3 + vec(.16, 0, .78); hi2 = root + plan['u'] * .36 + vec(.16, 0, .84)
+            path = [(70, foot['R'], 0), (79, hi1, 'io'), (S1 - 3, hi1 + vec(0, 0, .03), 'io'), (S1, chest + back, 'in'), (S1 + 14, chest + back + vec(0, 0, -.02), 'lin'), (S1 + 28, hi2, 'io'), (S2 - 3, hi2 + vec(0, 0, .04), 'io'), (S2, st['h'] + back, 'in'), (S2 + 14, st['h'] + back + vec(0, 0, -.015), 'lin'), (S2 + 28, foot_home('R', Vector((root.x + .05, root.y, 0))), 'io')]
+            pit = [(70, 0), (79, 28), (S1 - 3, 30), (S1, 0), (S1 + 14, 0), (S1 + 20, -15), (S1 + 28, 28), (S2 - 3, 30), (S2, 0), (S2 + 14, 0), (S2 + 28, 0)]
+            for (fa, A, _), (fb, B, e) in zip(path, path[1:]):
+                if fa <= f <= fb: foot['R'] = A.lerp(B, ease(e, (f - fa) / (fb - fa))); break
+            else: foot['R'] = path[-1][1]
+            footm['R'] = rot(Ch(*[(a, b) for a, b in pit])(f), 0, (14 * math.sin((f - S1) * .5) * bell(f, S1 + 2, S1 + 14)) + 20 * math.sin((f - S2) * .45) * bell(f, S2 + 2, S2 + 14))
+        # ---- the stamps land
+        pressed = S1 <= f <= S1 + 14
+        if f == S1: doll.kick({'N': (0, 0, -3), 'NF': (0, 0, -3), 'P': (0, 0, -1), 'H1': (0, 0, 1.6), 'HF': (0, 0, 1.6), 'AL': (0, 0, 2.4), 'AR': (0, 0, 2.2), 'KL': (0, 0, 1.6), 'KR': (0, 0, 1.6), 'WL': (.2, 0, 2.6), 'WR': (-.2, 0, 2.6)})
+        if pressed: goals['NF'] = (vec(doll.p['NF'].x, doll.p['NF'].y, .215), .6); goals['N'] = (vec(doll.p['N'].x, doll.p['N'].y, .125), .5)
+        if f == S2: doll.kick({'AL': (0, 0, 1.9), 'AR': (0, 0, 2.1), 'KL': (0, 0, 1.4), 'KR': (0, 0, 1.4), 'WL': (.3, 0, 2.2), 'WR': (-.3, 0, 2.2)})
+        if f in (134, 141, 153): doll.kick({'WL': (.2, 0, .8 if f < 150 else .4), 'KR': (0, 0, .9 if f < 150 else .5)})
+        if f == S2: hh = (doll.p['H0'] + doll.p['H1']) / 2; st['h'] = Vector((hh.x, hh.y, .13))
+        if f >= S2: pins = {k: st.setdefault('pin' + k, doll.p[k].copy()) for k in HEAD}
+        # their hands go to the leg that is on them
+        lg = E(f, S1 + 4, S1 + 11) * (1 - E(f, S1 + 15, S1 + 20)); hands = None
+        if lg > 0:
+            H_, K_, A_ = st['leg']; hg = grips(F, doll, lg, {'L': (A_, K_, .2), 'R': (A_, K_, .34)})
+            for x in 'LR': goals['W' + x] = (hg[x][0], .4 * lg)
+        doll.step(goals, pins, damp=.985 if 'thud' not in st else .985 - .06 * E(f, st['thud'] + 4, st['thud'] + 20)); P = doll.parts(); H = P['head']; hc = H @ HC
+        body(F, root); [monster_leg(F, x, foot[x], footm[x], root) for x in 'LR']; st['leg'] = F.arm['legR']
+        if lg > 0: H_, K_, A_ = st['leg']; hands = grips(F, doll, lg, {'L': (A_, K_, .2), 'R': (A_, K_, .34)})
+        # ---- arms: a real wind-up, the punch goes through, then they hang
+        if f <= HIT: st['face'] = H @ vec(.02, -.1, 1.655)
+        fc = st['face']; dr = vec(-.16, 1, .08).normalized(); hitp = aim_hand(fc - dr * .135, dr, (.75, .1, .65), fist)
+        wind = aim_hand(vec(.44, .02, 1.42), (-.2, 1, .12), (.9, .1, .4), fist); thru = aim_hand(fc - dr * .135 + vec(-.15, .1, -.09), vec(-.42, 1, .02), (.5, .2, .85), fist)
+        hr = phases(f, ready('R'), (0, 9, wind), (9, HIT, hitp, 'in'), (HIT, HIT + 4, thru, 'out'), (HIT + 5, HIT + 20, lambda f: hang('R', root)))
+        guard = aim_hand(vec(-.3, .36, 1.42), (.3, .7, .75), (-.6, -.6, .4), curls(38, 48)); hl = phases(f, ready('L'), (0, 9, guard), (HIT + 2, HIT + 24, lambda f: hang('L', root)))
+        monster_arm(F, 'R', hr, (1.0, -.3, 1.0), root); monster_arm(F, 'L', hl, (-1.1, -.1, .8), root)
+        cr = E(f, S2 - .5, S2 + 1, 'lin'); survivor(F, doll, hands, {x: 18 + 48 * lg + 20 * E(f, 1, 8) * (f < HIT) - 14 * beg for x in 'LR'}, crush=cr)
+        if cr > 0: F.ob['Crush'] = (Vector((st['h'].x, st['h'].y, .004)), Quaternion((0, 0, 1), .4), vec(1, 1, 1) * (cr * (1.0 + .2 * E(f, S2, S2 + 14))))
+        # ---- eyes
+        tgt = hc + vec(0, 0, -.08) if f < HIT else hc.lerp(doll.p['P'], .35)
+        if plan: tgt = tgt.lerp(hc.lerp(doll.p['N'], .6 - .4 * E(f, 100, 114)), E(f, 50, 66))
+        if f >= S2 - 4: tgt = Vector((st['h'].x, st['h'].y, .1)) + vec(0, .06, 0)
+        cam(F, f, tgt, pos=root + vec(.05 * E(f, 0, 8) - .07 * E(f, 9, HIT), .06 * E(f, 9, HIT) * (1 - E(f, HIT + 4, 26)) - .04 * E(f, 0, 8) * (1 - E(f, 9, HIT)), 0), roll=2.5 * bell(f, 46, 58) - 2.5 * bell(f, 57, 69), lag=.24, shake=.3 * E(f, 148, 150) * (1 - E(f, 158, 168)))
+        thud(doll, st, ev, f)
+        sc = scream(f, E(f, 2, 6) * (.4 if HIT + 20 < f < S1 else 1)) if f < S2 else {}
+        if f > HIT: sc['VMouthBlood'] = (1, 1, E(f, HIT, HIT + 25, 'out')) if f < S2 else 1e-4
+        if f >= S2: sc['VNeckStump'] = 1
+        fr.append(finish(F, sc))
+        if f in (52, 63, 107): ev.append(dict(f=f + 5, type='step'))
+    return fr, ev
 KILLS = {'spine': k_spine, 'twist': k_twist, 'eyes': k_eyes, 'stomp': k_stomp}
 
-# ---------------------------------------------------------------- recording and baking
-def record(name):
-    L, pose, ev = KILLS[name]()
-    frames = []
-    for f in range(L + 1):
-        scn.frame_set(0)
-        over, sc = pose(f)
-        vl.update()
-        vis = {b: V.pose.bones[b].matrix.copy() for b in VBONES}; vis.update(over)
-        mvis = {b: MA.pose.bones[b].matrix.copy() for b in MBONES}
-        objs = {n: (OB[n].location.copy(), OB[n].rotation_euler.to_quaternion(), OB[n].scale.copy()) for n in ('VictimRoot', 'MonsterRoot', 'KillCam')}
-        for n in SCALED:
-            v = sc.get(n, 1e-4 if n in GORE else 1); v = Vector(v if isinstance(v, tuple) else (v,) * 3)
-            objs[n] = (OB[n].location.copy(), OB[n].rotation_euler.to_quaternion(), Vector([max(1e-4, x) for x in v]))
-        frames.append((vis, mvis, objs))
-    return L, frames, ev
-def to_basis(arm, vis):
-    out = {}
-    for b in arm.data.bones:
-        Br = b.matrix_local; M = vis[b.name]
-        if b.parent: P = vis[b.parent.name]; Pr = b.parent.matrix_local; out[b.name] = (P @ Pr.inverted() @ Br).inverted() @ M
-        else: out[b.name] = Br.inverted() @ M
-    return out
-def bake(all_frames):
-    for o in (V, MA):
-        for pb in o.pose.bones:
-            for c in list(pb.constraints): pb.constraints.remove(c)
-    for o in [V, MA] + [OB[n] for n in ANIM_OBJS]:
-        o.animation_data_clear(); o.rotation_mode = 'QUATERNION'
-    f0 = 0
-    for fr in all_frames:
-        for i, (vis, mvis, objs) in enumerate(fr):
-            F = f0 + i
-            for arm, v in ((V, vis), (MA, mvis)):
-                for b, M in to_basis(arm, v).items():
-                    pb = arm.pose.bones[b]; l, r, s = M.decompose()
-                    pb.location = l; pb.rotation_quaternion = r; pb.scale = s
-                    for p in ('location', 'rotation_quaternion', 'scale'): pb.keyframe_insert(p, frame=F)
-            for n, (l, r, s) in objs.items():
-                o = OB[n]; o.location = l; o.rotation_quaternion = r; o.scale = s
-                for p in ('location', 'rotation_quaternion', 'scale'): o.keyframe_insert(p, frame=F)
-        f0 += len(fr) + 10
-    return f0
-
+def pack(o):
+    if isinstance(o, Matrix): return ('$M', [tuple(r) for r in o])
+    if isinstance(o, Vector): return ('$V', tuple(o))
+    if isinstance(o, Quaternion): return ('$Q', tuple(o))
+    if isinstance(o, dict): return {k: pack(v) for k, v in o.items()}
+    if isinstance(o, tuple): return ('$T', [pack(v) for v in o])
+    if isinstance(o, list): return [pack(v) for v in o]
+    return o
+def unpack(o):
+    if isinstance(o, tuple): return {'$M': Matrix, '$V': Vector, '$Q': Quaternion, '$T': lambda l: tuple(unpack(v) for v in l)}[o[0]](o[1])
+    if isinstance(o, dict): return {k: unpack(v) for k, v in o.items()}
+    if isinstance(o, list): return [unpack(v) for v in o]
+    return o
+def bake():
+    info = {}; f0 = 0; ANIM = [OB['KillCam'], OB['Crush']] + [OB[n] for n in SCALED]
+    for o in ANIM: o.rotation_mode = 'QUATERNION'
+    OB['MonsterRoot'].location = (0, 0, 0); last = {}; keys = {}
+    def put(tgt, path, F, val):
+        if path == 'rotation_quaternion':
+            q = last.get((tgt, path)); val = Quaternion(val)
+            if q and q.dot(val) < 0: val = -val
+            last[(tgt, path)] = val
+        keys.setdefault((tgt, path), []).append((F, tuple(val)))
+    for name in KILLS:
+        fr, ev = pickle.load(open(DIR + f'rec_{name}.pkl', 'rb')); fr = unpack(fr); info[name] = dict(start=f0, end=f0 + len(fr) - 1, events=sorted(ev, key=lambda e: e['f']))
+        for i, (v, m, ob) in enumerate(fr):
+            for arm, vis, bones, rest in (('V', v, Vb, VR_), ('M', m, Mb, MR_)):
+                for b in bones:
+                    M = vis[b.name]; B = (vis[b.parent.name] @ rest[b.parent.name].inverted() @ rest[b.name]).inverted() @ M if b.parent else rest[b.name].inverted() @ M
+                    l, r, s = B.decompose(); put((arm, b.name), 'location', f0 + i, l); put((arm, b.name), 'rotation_quaternion', f0 + i, r); put((arm, b.name), 'scale', f0 + i, s)
+            for n, val in ob.items():
+                if isinstance(val, tuple): put(('O', n), 'location', f0 + i, val[0]); put(('O', n), 'rotation_quaternion', f0 + i, val[1]); put(('O', n), 'scale', f0 + i, val[2])
+                else: put(('O', n), 'scale', f0 + i, val)
+        f0 += len(fr) + 9
+    for pb in list(V.pose.bones) + list(MA.pose.bones): pb.rotation_mode = 'QUATERNION'
+    acts = {}
+    for ((kind, n), path), ks in keys.items():
+        ob = V if kind == 'V' else MA if kind == 'M' else OB[n]; dp = path if kind == 'O' else f'pose.bones["{n}"].{path}'
+        (ob if kind == 'O' else ob.pose.bones[n]).keyframe_insert(path, frame=0)
+        act = ob.animation_data.action; bag = act.layers[0].strips[0].channelbag(ob.animation_data.action_slot)
+        for i in range(len(ks[0][1])):
+            fc = bag.fcurves.find(dp, index=i); fc.keyframe_points.clear(); fc.keyframe_points.add(len(ks)); fc.keyframe_points.foreach_set('co', [x for F, v in ks for x in (F, v[i])]); fc.keyframe_points.foreach_set('interpolation', [1] * len(ks)); fc.update()
+    s = bpy.context.scene; s.frame_start, s.frame_end = 0, f0 - 9; json.dump(info, open(DIR + 'kills.json', 'w')); bpy.ops.wm.save_as_mainfile(filepath=DIR + 'kills.blend'); print('baked', {k: v['end'] - v['start'] for k, v in info.items()})
 if __name__ == '__main__':
-    names = [a for a in sys.argv[1:] if a in KILLS] or list(KILLS)
-    info = {}; recs = []; f0 = 0
-    for n in names:
-        L, frames, ev = record(n); recs.append(frames)
-        info[n] = dict(start=f0, end=f0 + L, events=ev); f0 += L + 1 + 10
-    end = bake(recs)
-    for o in list(OB):
-        if o.name.startswith(('ik_', 'pole', 'v_ik', 'v_pole')): bpy.data.objects.remove(o)
-    scn.frame_start, scn.frame_end = 0, end
-    json.dump(info, open(DIR + 'kills.json', 'w'))
-    bpy.ops.wm.save_as_mainfile(filepath=DIR + 'kills.blend')
-    print('baked', info.keys(), end)
+    if sys.argv[1] == 'rec':
+        fr, ev = KILLS[sys.argv[2]](); pickle.dump((pack([(F.v, F.m, F.ob) for F in fr]), ev), open(DIR + f'rec_{sys.argv[2]}.pkl', 'wb')); print('recorded', sys.argv[2], len(fr))
+    else: bake()

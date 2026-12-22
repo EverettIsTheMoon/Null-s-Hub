@@ -3,9 +3,9 @@
 Made with Blender's Python module (`pip install bpy`, Blender 5.3).
 
 1. `python build.py`: builds the survivor, the monster's arms and legs, and the kill camera (`kills_base.blend`).
-2. `python anim.py`: animates the four kills, bakes them to keyframes (`kills.blend`, `kills.json` with the timing of sounds and blood).
+2. `python anim.py rec <kill>` for each of `spine twist eyes stomp`, then `python anim.py bake`: records the kills and puts them on the timeline (`kills.blend`, `kills.json` with the timing of sounds and blood). `engine.py` holds what they share: the survivor's ragdoll, arm and leg solving, grips that lie on the skull's surface, and the spine's physics.
 3. `python export.py`: writes `kills.glb`.
-4. `python look.py kills.blend out/prefix 30 60 --views=cam,side`: renders frames to check them.
+4. To check: `python audit.py <kill>` measures every frame (bent wrists, hands inside things, bodies under the floor, sudden jumps), and `python dense.py <kill> <step> <from> <to> <view>` renders a strip of frames (views: cam, side, left, close, closeL, wide, back).
 
 `kills.glb` is embedded in `index.html` (base64, `data-vfs="kills.glb"`), and the contents of `kills.json` are the `KINFO` constant there.
 The scripts write to a fixed working folder, set at the top of each.

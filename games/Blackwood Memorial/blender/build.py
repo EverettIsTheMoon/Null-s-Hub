@@ -22,6 +22,7 @@ M = {
   'shoe': mat('shoe', srgb(0x1b1512), 0.5), 'hair': mat('hair', srgb(0x2a1c12), 0.9), 'eyew': mat('eyew', srgb(0xe8e4dc), 0.3),
   'pupil': mat('pupil', srgb(0x161210), 0.2), 'blood': mat('blood', srgb(0x5a0303), 0.25), 'flesh': mat('flesh', srgb(0x8e1a14), 0.35),
   'bone': mat('bone', srgb(0xe4d8bf), 0.5), 'mskin': mat('mskin', srgb(0x5d5248), 0.75), 'claw': mat('claw', srgb(0x1a1512), 0.3, 0.1),
+  'maw': mat('maw', srgb(0x2a0505), 0.6),
   'lips': mat('lips', srgb(0x9a5f55), 0.5),
 }
 
@@ -82,6 +83,12 @@ def auto_weights(mesh_o, arm_o, names, falloff=0.06, only=None):
             if x / s > 0.02: groups[n].add([v.index], x / s, 'REPLACE')
     mod = mesh_o.modifiers.new('arm', 'ARMATURE'); mod.object = arm_o
     mesh_o.parent = arm_o
+def add_finger(target, arm_o, pts, bones, m, falloff=0.008):
+    """a finger as its own piece, rooted inside the palm, joined to the arm mesh"""
+    g = skin_mesh('fing', pts_nodes(pts), [(i, i + 1) for i in range(len(pts) - 1)])
+    g.data.materials.append(M[m]); auto_weights(g, arm_o, bones, falloff=falloff)
+    g.select_set(True); target.select_set(True); bpy.context.view_layer.objects.active = target; bpy.ops.object.join(); target.select_set(False)
+def pts_nodes(pts): return [(Vector(p), r, r) for p, r in pts]
 def bone_parent(o, arm_o, bone):
     """rigidly attach an object to a bone, keeping where it is"""
     mw = o.matrix_world.copy()
@@ -108,9 +115,12 @@ B = [
 for s, X in (('L', 1), ('R', -1)):
   B += [
     (f'shoulder.{s}', (X * 0.04, 0, 1.43), (X * 0.18, 0, 1.42), 'chest', False),
-    (f'upperarm.{s}', (X * 0.19, 0, 1.41), (X * 0.235, 0.01, 1.13), f'shoulder.{s}', False),
-    (f'forearm.{s}', (X * 0.235, 0.01, 1.13), (X * 0.255, -0.02, 0.88), f'upperarm.{s}', True),
-    (f'hand.{s}', (X * 0.255, -0.02, 0.88), (X * 0.262, -0.03, 0.77), f'forearm.{s}', True),
+    (f'upperarm.{s}', (X * 0.19, 0, 1.41), (X * 0.47, 0, 1.41), f'shoulder.{s}', False),
+    (f'forearm.{s}', (X * 0.47, 0, 1.41), (X * 0.72, 0, 1.41), f'upperarm.{s}', True),
+    (f'hand.{s}', (X * 0.72, 0, 1.41), (X * 0.80, 0, 1.41), f'forearm.{s}', True),
+    (f'finga.{s}', (X * 0.80, 0, 1.41), (X * 0.84, 0, 1.41), f'hand.{s}', True),
+    (f'fingb.{s}', (X * 0.84, 0, 1.41), (X * 0.89, 0, 1.41), f'finga.{s}', True),
+    (f'thumb.{s}', (X * 0.745, -0.03, 1.405), (X * 0.80, -0.062, 1.40), f'hand.{s}', False),
     (f'thigh.{s}', (X * 0.1, 0, 0.92), (X * 0.1, -0.01, 0.5), 'hips', False),
     (f'shin.{s}', (X * 0.1, -0.01, 0.5), (X * 0.1, 0.01, 0.09), f'thigh.{s}', True),
     (f'foot.{s}', (X * 0.1, 0.01, 0.09), (X * 0.1, -0.13, 0.03), f'shin.{s}', True),
@@ -131,18 +141,37 @@ for X in (1, -1):
     hj = node((X * 0.095, 0, 0.88), 0.085); kn = node((X * 0.1, -0.012, 0.5), 0.058); an = node((X * 0.1, 0.01, 0.1), 0.042)
     heel = node((X * 0.1, 0.03, 0.05), 0.042, 0.035); toe = node((X * 0.1, -0.13, 0.04), 0.042, 0.03)
     E += [(hips, hj), (hj, kn), (kn, an), (an, heel), (heel, toe)]
-    sh = node((X * 0.195, 0, 1.405), 0.06); el = node((X * 0.235, 0.01, 1.13), 0.044); wr = node((X * 0.255, -0.02, 0.885), 0.033)
-    pa = node((X * 0.26, -0.028, 0.82), 0.038, 0.017); fi = node((X * 0.262, -0.033, 0.755), 0.028, 0.013)
-    E += [(upch, sh), (sh, el), (el, wr), (wr, pa), (pa, fi)]
+    sh = node((X * 0.2, 0, 1.405), 0.058); ua = node((X * 0.33, 0, 1.41), 0.05); el = node((X * 0.47, 0, 1.41), 0.04)
+    fa = node((X * 0.55, 0, 1.41), 0.042); wr = node((X * 0.715, 0, 1.41), 0.028, 0.023)
+    pa = node((X * 0.765, 0, 1.41), 0.036, 0.016); pb = node((X * 0.81, 0, 1.41), 0.037, 0.013)
+    E += [(upch, sh), (sh, ua), (ua, el), (el, fa), (fa, wr), (wr, pa), (pa, pb)]
 body = skin_mesh('VictimBody', N, E)
+# cut the mesh along the hems so the clothes have clean edges
+bm = bmesh.new(); bm.from_mesh(body.data)
+for co_, no_ in (((0, 0, 0.115), (0, 0, 1)), ((0, 0, 0.985), (0, 0, 1)), ((0, 0, 1.475), (0, 0, 1)), ((0.36, 0, 0), (1, 0, 0)), ((-0.36, 0, 0), (1, 0, 0))):
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co_, plane_no=no_)
+bm.to_mesh(body.data); bm.free()
 def body_mat(c):
-    if c.z < 0.11: return 'shoe'
-    if c.z < 0.97 and abs(c.x) < 0.2: return 'pants'
-    if c.z > 1.47: return 'skin'
-    if abs(c.x) > 0.2 and c.z < 1.2: return 'skin'
+    if abs(c.x) > 0.36: return 'skin'
+    if c.z < 0.115: return 'shoe'
+    if c.z < 0.985: return 'pants'
+    if c.z > 1.475 and abs(c.x) < 0.1: return 'skin'
     return 'shirt'
 assign_mat_by(body, body_mat)
-auto_weights(body, varm, ['hips', 'spine', 'chest', 'neck'] + [f'{b}.{s}' for s in 'LR' for b in ('shoulder', 'upperarm', 'forearm', 'hand', 'thigh', 'shin', 'foot')], falloff=0.035, only=lambda p: 'neck' if p.z > 1.5 and abs(p.x) < 0.09 else None)
+ARM = ('shoulder', 'upperarm', 'forearm', 'hand', 'finga', 'fingb', 'thumb'); LEG = ('thigh', 'shin', 'foot')
+auto_weights(body, varm, ['hips', 'spine', 'chest', 'neck'] + [f'{b}.{s}' for s in 'LR' for b in ARM + LEG], falloff=0.03,
+    only=lambda p: 'neck' if p.z > 1.5 and abs(p.x) < 0.09 else None)
+# no weights across the middle: the left leg never pulls on the right one
+for v in body.data.vertices:
+    for g in list(v.groups):
+        n = body.vertex_groups[g.group].name
+        if '.' in n and ((n.endswith('L') and v.co.x < -0.012) or (n.endswith('R') and v.co.x > 0.012)): body.vertex_groups[n].remove([v.index])
+for s, X in (('L', 1), ('R', -1)):
+    for q in range(4):
+        fy = (q - 1.5) * 0.0165; ln = 0.888 - abs(q - 1.3) * 0.006
+        add_finger(body, varm, [((X * 0.77, fy * 0.8, 1.41), 0.0095), ((X * 0.805, fy, 1.41), 0.0098), ((X * 0.84, fy, 1.41), 0.0092), ((X * ln, fy, 1.41), 0.0075)], [f'hand.{s}', f'finga.{s}', f'fingb.{s}'], 'skin')
+    add_finger(body, varm, [((X * 0.745, -0.012, 1.408), 0.012), ((X * 0.77, -0.043, 1.404), 0.0115), ((X * 0.80, -0.06, 1.40), 0.0085)], [f'hand.{s}', f'thumb.{s}'], 'skin')
+for p in body.data.polygons: p.use_smooth = True
 
 # head and face: rigid on the head bone so it can be torn off
 hz = 1.675
@@ -160,7 +189,7 @@ for s, X in (('L', 1), ('R', -1)):
     tr = prim('cube', f'VTear.{s}', (X * 0.038, -0.099, hz - 0.02), (0.012, 0.004, 0.075), 'blood')
     tr.data.transform(Matrix.Translation((0, 0, -0.035))); tr.location.z += 0.035
     eyes += [e, p_, br, ear, so, tr]
-mouth = prim('cube', 'VMouth', (0, -0.096, hz - 0.045), (0.035, 0.008, 0.008), 'lips')
+mouth = prim('sphere', 'VMouth', (0, -0.099, hz - 0.052), (0.021, 0.007, 0.005), 'maw', r=1, seg=16, rings=10)
 hair = prim('sphere', 'VHair', (0, 0.006, hz + 0.012), (0.1, 0.113, 0.118), 'hair', r=1, seg=28, rings=20)
 bm = bmesh.new(); bm.from_mesh(hair.data)
 cut = [v for v in bm.verts if v.co.z < -0.02 * 1 + (0.06 if v.co.y < 0 else -0.06) or (v.co.y < -0.06 and v.co.z < 0.045)]
@@ -184,11 +213,18 @@ for k in range(13):
     parts = [v, pr, tr]
     if k % 2 == 0: parts.append(prim('sphere', f'VGore{k}', (random.uniform(-0.015, 0.015), 0.02, z0 - 0.01), (0.022, 0.02, 0.018), 'flesh', r=1, seg=8, rings=6))
     for o in parts: bone_parent(o, varm, f'vert{k}')
-# a flashlight in the right hand
-fl = prim('cyl', 'VFlashlight', (-0.262, -0.05, 0.8), (0.018, 0.018, 0.16), 'claw', seg=10, r=1, d=1, rot=(math.pi / 2, 0, 0))
-bone_parent(fl, varm, 'hand.R')
-root.location = (0, 1.4, 0)
 
+
+crush = []
+for k in range(26):
+    a = random.uniform(0, 6.283); r = random.uniform(0.02, 0.17) ; sz = random.uniform(0.02, 0.05) * (1.25 - r * 3)
+    crush.append(prim('sphere', f'c{k}', (math.cos(a) * r, math.sin(a) * r, 0.012), (sz * random.uniform(0.8, 1.6), sz, sz * random.uniform(0.35, 0.8)), random.choice(['flesh', 'blood', 'blood', 'flesh', 'hair']), r=1, seg=9, rings=6, rot=(0, 0, a)))
+for k in range(11):
+    a = random.uniform(0, 6.283); r = random.uniform(0.04, 0.15)
+    crush.append(prim('cone', f's{k}', (math.cos(a) * r, math.sin(a) * r, 0.03), (1, 0.45, 1), 'bone', seg=5, r1=0.018, r2=0.004, d=0.05, rot=(random.uniform(-1.2, 1.2), random.uniform(-1.2, 1.2), a), smooth=False))
+for o in crush: o.select_set(True)
+bpy.context.view_layer.objects.active = crush[0]; bpy.ops.object.join(); crush = bpy.context.active_object; crush.name = 'Crush'
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True); crush.select_set(False)
 # ------------------------------------------------------------------ the monster: two arms and a leg, from the camera
 MB = []
 for s, X in (('L', -1), ('R', 1)):
@@ -205,57 +241,49 @@ for s, X in (('L', -1), ('R', 1)):
         else:
             MB += [(f'm_f{f}a.{s}', (fx, 0.89, 1.4), (fx, 0.97, 1.4), f'm_hand.{s}', False),
                    (f'm_f{f}b.{s}', (fx, 0.97, 1.4), (fx, 1.05, 1.4), f'm_f{f}a.{s}', True)]
+MB += [('m_body', (0, -0.24, 1.12), (0, -0.34, 1.5), None, False)]
 for s, X in (('R', 1), ('L', -1)):
-    MB += [(f'm_thigh.{s}', (X * 0.2, -0.05, 1.15), (X * 0.26, 0.3, 0.6), None, False), (f'm_shin.{s}', (X * 0.26, 0.3, 0.6), (X * 0.27, 0.25, 0.06), f'm_thigh.{s}', True),
-           (f'm_foot.{s}', (X * 0.27, 0.25, 0.06), (X * 0.27, 0.45, 0.01), f'm_shin.{s}', True)]
+    MB += [(f'm_thigh.{s}', (X * 0.15, -0.22, 1.1), (X * 0.2, 0.06, 0.55), 'm_body', False), (f'm_shin.{s}', (X * 0.2, 0.06, 0.55), (X * 0.2, -0.14, 0.09), f'm_thigh.{s}', True),
+           (f'm_foot.{s}', (X * 0.2, -0.14, 0.09), (X * 0.2, 0.06, 0.03), f'm_shin.{s}', True)]
 marm = armature('Monster', MB)
 # arm and leg meshes: knotted, too long, too thin
 for s, X in (('L', -1), ('R', 1)):
     N = []; E = []
     a = node((X * 0.3, -0.15, 1.6), 0.07); b = node((X * 0.37, 0.08, 1.53), 0.058); c = node((X * 0.42, 0.3, 1.45), 0.045)
-    c2 = node((X * 0.38, 0.45, 1.44), 0.05); d = node((X * 0.34, 0.6, 1.42), 0.042); e = node((X * 0.3, 0.78, 1.4), 0.03, 0.026); p = node((X * 0.3, 0.85, 1.4), 0.048, 0.02)
-    E += [(a, b), (b, c), (c, c2), (c2, d), (d, e), (e, p)]
-    fingers = []
-    for f in range(4):
-        if f == 0: q1 = node((X * 0.3 - X * 0.06, 0.89, 1.37), 0.014); q2 = node((X * 0.3 - X * 0.07, 0.95, 1.37), 0.011)
-        else:
-            fx = X * 0.3 + (f - 1.5) * 0.028 * (1 if X > 0 else -1)
-            q1 = node((fx, 0.97, 1.4), 0.013); q2 = node((fx, 1.05, 1.4), 0.01)
-        E += [(p, q1), (q1, q2)]
+    c2 = node((X * 0.38, 0.45, 1.44), 0.05); d = node((X * 0.34, 0.6, 1.42), 0.042); e = node((X * 0.3, 0.78, 1.4), 0.03, 0.026); p = node((X * 0.3, 0.84, 1.4), 0.046, 0.02); p2 = node((X * 0.3, 0.895, 1.4), 0.05, 0.017)
+    E += [(a, b), (b, c), (c, c2), (c2, d), (d, e), (e, p), (p, p2)]
     arm_o = skin_mesh(f'MArm.{s}', N, E)
     arm_o.data.materials.append(M['mskin'])
-    names = [f'm_upper.{s}', f'm_fore.{s}', f'm_hand.{s}'] + [f'm_f{f}{k}.{s}' for f in range(4) for k in 'ab']
-    auto_weights(arm_o, marm, names, falloff=0.02)
+    auto_weights(arm_o, marm, [f'm_upper.{s}', f'm_fore.{s}', f'm_hand.{s}'], falloff=0.02)
+    for f in range(4):
+        A_, B_ = marm.data.bones[f'm_f{f}a.{s}'], marm.data.bones[f'm_f{f}b.{s}']; h_, k_, t_ = A_.head_local, B_.head_local, B_.tail_local
+        root_ = Vector((X * 0.3 + (h_.x - X * 0.3) * 0.7, 0.835 if f else 0.81, 1.4))
+        add_finger(arm_o, marm, [(root_, 0.014), (h_, 0.0145), (k_, 0.0135), (t_, 0.0095)], [f'm_hand.{s}', f'm_f{f}a.{s}', f'm_f{f}b.{s}'], 'mskin')
     for f in range(4):   # claws
         bn = marm.data.bones[f'm_f{f}b.{s}']; t = bn.tail_local
         cl = prim('cone', f'MClaw{f}.{s}', (t.x, t.y + 0.03, t.z), (1, 1, 1), 'claw', seg=8, r1=0.011, r2=0, d=0.07, rot=(-math.pi / 2, 0, 0))
         bone_parent(cl, marm, f'm_f{f}b.{s}')
 for s, X in (('R', 1), ('L', -1)):
     N = []; E = []
-    a = node((X * 0.2, -0.05, 1.15), 0.075); b = node((X * 0.26, 0.3, 0.6), 0.058); c = node((X * 0.27, 0.25, 0.06), 0.055); d = node((X * 0.27, 0.36, 0.03), 0.06, 0.03); e = node((X * 0.27, 0.46, 0.025), 0.05, 0.022)
-    E += [(a, b), (b, c), (c, d), (d, e)]
+    a = node((X * 0.15, -0.22, 1.1), 0.085); a2 = node((X * 0.175, -0.08, 0.83), 0.066); b = node((X * 0.2, 0.06, 0.55), 0.056); b2 = node((X * 0.2, -0.02, 0.4), 0.052)
+    c = node((X * 0.2, -0.14, 0.09), 0.036, 0.042); d = node((X * 0.2, -0.03, 0.045), 0.045, 0.03)
+    E += [(a, a2), (a2, b), (b, b2), (b2, c), (c, d)]
+    for k in range(3):
+        t1 = node((X * 0.2 + (k - 1) * 0.042, 0.055, 0.028), 0.02); E.append((d, t1))
     leg = skin_mesh(f'MLeg.{s}', N, E); leg.data.materials.append(M['mskin'])
     auto_weights(leg, marm, [f'm_thigh.{s}', f'm_shin.{s}', f'm_foot.{s}'], falloff=0.03)
     for k in range(3):
-        cl = prim('cone', f'MToe{k}.{s}', (X * 0.27 + (k - 1) * 0.035, 0.52, 0.025), (1, 1, 1), 'claw', seg=8, r1=0.016, r2=0, d=0.1, rot=(-math.pi / 2, 0, 0))
+        cl = prim('cone', f'MToe{k}.{s}', (X * 0.2 + (k - 1) * 0.045, 0.095, 0.022), (1, 1, 1), 'claw', seg=8, r1=0.014, r2=0, d=0.07, rot=(-math.pi / 2, 0, 0))
         bone_parent(cl, marm, f'm_foot.{s}')
+N = []; E = []
+q = [node((0, -0.22, 1.0), 0.16, 0.12), node((0, -0.22, 1.1), 0.17, 0.11), node((0, -0.25, 1.22), 0.1, 0.075), node((0, -0.31, 1.4), 0.16, 0.11), node((0, -0.36, 1.58), 0.2, 0.1)]
+E += list(zip(q, q[1:])); tor = skin_mesh('MTorso', N, E); tor.data.materials.append(M['mskin']); bone_parent(tor, marm, 'm_body')
+for k in range(5):   # ribs under the skin
+    for X in (1, -1):
+        rb = prim('sphere', f'MRib{k}{X}', (X * 0.075, -0.225 - k * 0.018, 1.3 + k * 0.045), (0.075, 0.018, 0.009), 'mskin', r=1, seg=10, rings=6, rot=(0, X * 0.35, -X * 0.45)); bone_parent(rb, marm, 'm_body')
 
-# IK targets for the monster's limbs
 def empty(name, loc):
     o = link(bpy.data.objects.new(name, None)); o.location = loc; o.empty_display_size = 0.05; return o
-for s, X in (('L', -1), ('R', 1)):
-    t = empty(f'ik_hand.{s}', (X * 0.3, 0.78, 1.4)); pl = empty(f'pole.{s}', (X * 1.4, 0.2, 0.9))
-    c = marm.pose.bones[f'm_fore.{s}'].constraints.new('IK'); c.target = t; c.pole_target = pl; c.chain_count = 2; c.pole_angle = 0
-    # the hand keeps the target's orientation
-    cr = marm.pose.bones[f'm_hand.{s}'].constraints.new('COPY_ROTATION'); cr.target = t
-for s, X in (('R', 1), ('L', -1)):
-    t = empty(f'ik_foot.{s}', (X * 0.27, 0.25, 0.06)); pl = empty(f'pole_leg.{s}', (X * 0.35, 1.5, 0.9))
-    c = marm.pose.bones[f'm_shin.{s}'].constraints.new('IK'); c.target = t; c.pole_target = pl; c.chain_count = 2; c.pole_angle = 0
-    cr = marm.pose.bones[f'm_foot.{s}'].constraints.new('COPY_ROTATION'); cr.target = t
-
-for s, X in (('L', 1), ('R', -1)):
-    t = empty(f'v_ik.{s}', (X * 0.26, -0.03, 0.88)); pl = empty(f'v_pole.{s}', (X * 0.8, 0.6, 1.0))
-    c = varm.pose.bones[f'forearm.{s}'].constraints.new('IK'); c.name = 'IK'; c.target = t; c.pole_target = pl; c.chain_count = 2; c.influence = 0
 # ------------------------------------------------------------------ camera, a floor and a wall to judge it against, a light like the flashlight
 cam = bpy.data.cameras.new('KillCam'); cam.lens_unit = 'FOV'; cam.angle_y = math.radians(72); cam.sensor_fit = 'VERTICAL'
 mroot = link(bpy.data.objects.new('MonsterRoot', None))
