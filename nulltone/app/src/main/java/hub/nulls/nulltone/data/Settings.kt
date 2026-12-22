@@ -23,6 +23,8 @@ data class Prefs(
     val wifiQuality: Quality = Quality.High,
     val mobileQuality: Quality = Quality.High,
     val downloadQuality: Quality = Quality.Kbps320,
+    /** Which side of the Downloads page was open last. */
+    val downloadsByAlbum: Boolean = false,
     val downloadOnWifiOnly: Boolean = true,
     val autoRadio: Boolean = true,
     val skipSilence: Boolean = false,

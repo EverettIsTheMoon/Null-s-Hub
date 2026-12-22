@@ -67,6 +67,7 @@ fun Root(ui: UiState) {
                     composable("grid/{id}?params={params}&title={title}") { val a = it.arguments!!; GridScreen(a.getString("id")!!, a.getString("params"), a.getString("title").orEmpty(), back) }
                     composable("playlist/{id}", listOf(navArgument("id") { type = NavType.LongType })) { PlaylistScreen(it.arguments!!.getLong("id"), back) }
                     composable("list/{kind}") { SongListScreen(it.arguments!!.getString("kind")!!, back) }
+                    composable("downloaded/{key}") { DownloadedAlbumScreen(it.arguments!!.getString("key")!!, back) }
                     composable("settings") { SettingsScreen(back) }; composable("sources") { SourcesScreen(back) }
                     composable("themes") { ThemesScreen(back) }; composable("signin") { SignInScreen(back) }
                     composable("sync") { syncing?.let { SyncScreen(it, back) } ?: LaunchedEffect(Unit) { back() } }

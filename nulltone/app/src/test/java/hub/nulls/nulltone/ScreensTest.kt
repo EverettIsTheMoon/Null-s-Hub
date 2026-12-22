@@ -119,6 +119,24 @@ class ScreensTest {
         tap("Back"); until("library") { shown("Road trip") }; shot("library"); tap("Liked songs"); until("liked song") { shown("Archfiend") }
     }
 
+    @Test fun downloadsOpenByAlbum() {
+        val other = Track("solo", "Lone song", listOf(ArtistRef("Someone")), "Other / Record?", null, 100); val loose = Track("loose", "No album", cave)
+        runBlocking {
+            // One song came first on its own; downloading the album afterwards puts it back in its place.
+            app.db.queueDownloads(listOf(songs[2])); app.db.setDownload(songs[2].id, DownloadState.Done, "x", 5 shl 20); Thread.sleep(5)
+            app.db.queueDownloads(listOf(other, loose)); Thread.sleep(5); app.db.queueDownloads(songs)
+            assertEquals("not fetched twice", DownloadState.Done, app.db.row(songs[2].id)!!.download)
+            (songs.take(4) + other + loose).forEach { app.db.setDownload(it.id, DownloadState.Done, "x", 5 shl 20) }
+        }
+        tap("Library"); tap("Downloads"); until("songs") { shown("No album") }; tap("Albums"); until("albums") { shown("Sixty-Four") }
+        assertTrue(shown("Spilly Cave • 4 of 5 songs")); assertTrue(shown("Other / Record?")); assertFalse(shown("No album")); shot("downloads-albums")
+        tap("Other / Record?"); until("album without an id") { shown("Lone song") }; tap("Back")
+        tap("Sixty-Four"); until("album page") { shown("Archfiend") }; assertTrue(shown("4 songs downloaded • 1 on the way", true)); shot("downloads-album")
+        tap("Deceiver"); assertEquals(songs.take(4).map { it.title }, app.player.queue.map { it.track.title }); assertEquals("Deceiver", app.player.current!!.title)
+        runBlocking { songs.forEach { app.db.setDownload(it.id, DownloadState.None, null, 0) } }; until("back at the albums") { !shown("Archfiend") && shown("Other / Record?") }
+        assertTrue("the choice is kept", app.settings.now.downloadsByAlbum); tap("Songs"); until("songs") { shown("No album") }
+    }
+
     @Test fun songMenuDoesWhatItSays() {
         play(); runBlocking { app.db.like(songs[4], true) }; tap("Library"); tap("Liked songs"); until("song") { shown("Mancer") }
         tap("Options for Mancer"); pass(600); shot("menu"); tap("Play next"); assertEquals("Mancer", app.player.queue[1].track.title)

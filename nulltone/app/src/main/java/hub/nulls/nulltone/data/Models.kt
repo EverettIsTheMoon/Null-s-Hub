@@ -72,6 +72,19 @@ data class ArtistPage(
     val shelves: List<Shelf>,
 )
 
+/** An album with songs on this phone. [tracks] are ready to play, in album order; [total] also counts those still on the way. */
+data class DownloadedAlbum(val key: String, val id: String?, val title: String, val byline: String, val art: String?, val tracks: List<Track>, val total: Int, val bytes: Long)
+
+/** Groups downloads by album, most recent first. Songs that don't name an album are left out. */
+fun albumsOf(rows: List<TrackRow>): List<DownloadedAlbum> = rows.filter { !it.album.isNullOrBlank() }.groupBy { it.albumId ?: "name:${it.album}" }.mapNotNull { (key, all) ->
+    val done = all.filter { it.download == DownloadState.Done }.sortedBy { it.queuedAt ?: 0 }
+    if (done.isEmpty()) return@mapNotNull null
+    val tracks = done.map { it.toTrack() }
+    // Guests vary from song to song, so go by whoever leads most of them.
+    val (lead, count) = tracks.mapNotNull { it.artists.firstOrNull()?.name }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.toPair() ?: ("" to tracks.size)
+    DownloadedAlbum(key, done[0].albumId, done[0].album!!, if (count * 2 >= tracks.size) lead else "Various artists", tracks.firstNotNullOfOrNull { it.art }, tracks, all.count { it.download != DownloadState.Failed }, done.sumOf { it.fileSize }) to all.maxOf { it.queuedAt ?: 0 }
+}.sortedByDescending { it.second }.map { it.first }
+
 /** What the signed-in listener keeps on YouTube Music. */
 data class AccountLibrary(val playlists: List<Entry>, val albums: List<Entry>, val artists: List<Entry>)
 

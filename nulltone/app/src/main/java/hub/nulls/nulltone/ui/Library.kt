@@ -244,6 +244,7 @@ fun SongListScreen(kind: String, onBack: () -> Unit) {
     val all = rows ?: return
     val playable = if (kind == "downloads") all.filter { it.download == DownloadState.Done } else all
     val tracks = remember(playable) { playable.map { it.toTrack() } }
+    val prefs by ui.app.settings.flow.collectAsStateWithLifecycle(); val byAlbum = kind == "downloads" && prefs.downloadsByAlbum
     Column(Modifier.statusBarsPadding()) {
         TopBar(title, onBack) {
             if (kind == "downloads" && all.any { it.download == DownloadState.Failed }) TextButton({ scope.launch { ui.app.downloads.retry() } }) { Text("Retry failed") }
@@ -254,7 +255,11 @@ fun SongListScreen(kind: String, onBack: () -> Unit) {
             "liked" -> Message(Icons.Rounded.FavoriteBorder, "No liked songs yet", "Tap the heart in the player, or in a song's menu.")
             "downloads" -> Message(Icons.Rounded.Download, "Nothing downloaded", "Download a song from its menu, or a whole album from its page. Lyrics are saved with it.")
             else -> Message(Icons.Rounded.History, "Nothing played yet", "Songs show up here once you've listened for a little while.")
-        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDock.current + 16.dp)) {
+        } else if (kind == "downloads") SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+            listOf("Songs", "Albums").forEachIndexed { i, name -> SegmentedButton(byAlbum == (i == 1), { ui.app.settings.edit { it.copy(downloadsByAlbum = i == 1) } }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(name) } }
+        }
+        if (all.isNotEmpty() && byAlbum) DownloadedAlbums(all)
+        else if (all.isNotEmpty()) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDock.current + 16.dp)) {
             item {
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button({ ui.player.play(tracks) }, enabled = tracks.isNotEmpty()) { Icon(Icons.Rounded.PlayArrow, null); Text("Play", Modifier.padding(start = 6.dp)) }
@@ -272,6 +277,43 @@ fun SongListScreen(kind: String, onBack: () -> Unit) {
                 })
             }
         }
+    }
+}
+
+@Composable
+private fun DownloadedAlbums(rows: List<TrackRow>) {
+    val ui = LocalUi.current; val albums = remember(rows) { albumsOf(rows) }
+    if (albums.isEmpty()) Message(Icons.Rounded.Album, "No albums yet", "Albums show up here once a song from them has downloaded.")
+    else LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 10.dp, 20.dp, LocalDock.current + 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        items(albums, key = { it.key }) { a ->
+            val count = if (a.total > a.tracks.size) "${a.tracks.size} of ${a.total} songs" else songs(a.tracks.size)
+            Tile(a.title, listOf(a.byline, count).filter { it.isNotBlank() }.joinToString(" • "), a.art, false, { ui.navigate("downloaded/${android.net.Uri.encode(a.key)}") }, Modifier.animateItem())
+        }
+    }
+}
+
+/** The part of an album that is on this phone. Needs no connection. */
+@Composable
+fun DownloadedAlbumScreen(key: String, onBack: () -> Unit) {
+    val ui = LocalUi.current
+    val rows by remember { ui.app.db.downloads() }.collectAsStateWithLifecycle(null)
+    val a = remember(rows) { rows?.let(::albumsOf)?.firstOrNull { it.key == key } }
+    // Removing its last song leaves nothing to show.
+    LaunchedEffect(rows != null && a == null) { if (rows != null && a == null) onBack() }
+    if (a == null) return
+    Box {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDock.current + 16.dp)) {
+            item {
+                val waiting = a.total - a.tracks.size
+                CollectionHeader(a.art, a.title, a.byline, listOfNotNull(songs(a.tracks.size) + " downloaded", "$waiting on the way".takeIf { waiting > 0 }, size(a.bytes)).joinToString(" • "), null,
+                    { ui.player.play(a.tracks) }, { ui.player.shuffle(a.tracks) }, true) {
+                    a.id?.let { id -> TextButton({ ui.navigate("collection/$id") }) { Text("Full album") } }
+                }
+            }
+            itemsIndexed(a.tracks, key = { _, t -> t.id }) { i, t -> TrackRow(t, { ui.player.play(a.tracks, i) }, Modifier.animateItem(), number = i + 1, subtitle = if (t.artistLine == a.byline) "" else t.artistLine) }
+        }
+        FloatingBack(onBack)
     }
 }
 fun size(bytes: Long) = if (bytes >= 1L shl 30) "%.1f GB".format(bytes / (1L shl 30).toDouble()) else "${(bytes + (1 shl 19)) shr 20} MB"

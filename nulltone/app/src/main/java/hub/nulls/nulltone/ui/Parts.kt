@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import hub.nulls.nulltone.App
 import hub.nulls.nulltone.data.Track
 import hub.nulls.nulltone.data.artAt
 import kotlinx.coroutines.launch
@@ -53,7 +54,8 @@ import kotlinx.coroutines.launch
 fun Cover(url: String?, modifier: Modifier = Modifier, px: Int = 240, shape: Shape = RoundedCornerShape(8.dp)) {
     Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest), Alignment.Center) {
         if (url == null) Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.fillMaxSize(.4f))
-        else AsyncImage(artAt(url, px), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        // Downloads keep their cover in one size only, so that's the one to ask for without a connection.
+        else AsyncImage(remember(url, px) { artAt(url, if (App.instance.online()) px else 720) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
 

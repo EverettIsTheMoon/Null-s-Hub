@@ -3,7 +3,7 @@
 An Android music player that streams from YouTube Music, with lyrics at the centre of it.
 
 - **Streaming**: search, home, charts, albums, artists, playlists and mixes. No account needed.
-- **Downloads**: songs, albums or whole playlists, for playing offline. Lyrics are saved with them, and missing ones are looked for again when the app opens. Files are converted to 320 kbps AAC by default. YouTube Music itself sends at most about 160 kbps, so this makes bigger files, not more detail; pick High to keep the original.
+- **Downloads**: songs, albums or whole playlists, for playing offline, listed by song or by album. Lyrics are saved with them, and missing ones are looked for again when the app opens. Files are converted to 320 kbps AAC by default. YouTube Music itself sends at most about 160 kbps, so this makes bigger files, not more detail; pick High to keep the original.
 - **Lyrics from any server**: add any LRCLIB-compatible domain, or any address using `{title}`, `{artist}`, `{album}`, `{duration}` or `{videoId}`. It reads LRC, word-timed LRC, TTML, JSON and plain text. Sources are tried in the order you choose.
 - **A seek bar made of the lyrics**: thick where there's singing, thin where there isn't. Drag it to see the words you'd land on.
 - **Sync your own lyrics**: tap along with the song, fix any line, then keep it or publish it to LRCLIB.

@@ -101,9 +101,12 @@ abstract class LibraryDao {
     @Query("UPDATE tracks SET playedAt=NULL, plays=0") abstract suspend fun clearHistory()
 
     @Query("UPDATE tracks SET download=:s, queuedAt=:at WHERE id=:id AND download!='Done'") protected abstract suspend fun markQueued(id: String, s: DownloadState, at: Long)
+    @Query("UPDATE tracks SET queuedAt=:at WHERE id=:id") protected abstract suspend fun retime(id: String, at: Long)
     @Transaction open suspend fun queueDownloads(tracks: List<Track>) {
         var at = System.currentTimeMillis()
-        tracks.forEach { remember(it); markQueued(it.id, DownloadState.Queued, at++) }
+        // A whole album also re-times songs that were here already, which keeps its running order.
+        val album = tracks.size > 1 && tracks[0].albumId != null && tracks.all { it.albumId == tracks[0].albumId }
+        tracks.forEach { remember(it); markQueued(it.id, DownloadState.Queued, at); if (album) retime(it.id, at); at++ }
     }
     @Query("SELECT * FROM tracks WHERE download='Queued' ORDER BY queuedAt LIMIT 1") abstract suspend fun nextQueued(): TrackRow?
     @Query("SELECT COUNT(*) FROM tracks WHERE download='Queued'") abstract suspend fun queuedCount(): Int
