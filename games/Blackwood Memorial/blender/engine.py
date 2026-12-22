@@ -191,7 +191,7 @@ def ik2(S, T, l1, l2, pole):
 def twist_about(Ra, Rb, axis):
     """how far Rb is turned about the axis, compared with Ra"""
     q = (Rb @ Ra.transposed()).to_quaternion(); v = vec(q.x, q.y, q.z).dot(axis.normalized()); a = 2 * math.atan2(v, q.w); return (a + math.pi) % (2 * math.pi) - math.pi
-HC = vec(0, .002, 1.678); HR3 = vec(.102, .114, .121)         # the head as an ellipsoid (hair included)
+HC = vec(0, -.012, 1.683); HR3 = vec(.092, .122, .136)         # the head as an ellipsoid (hair included)
 def head_dist(q):
     u = q - HC; k = vec(u.x / HR3.x, u.y / HR3.y, u.z / HR3.z).length; return u.length * (1 - 1 / max(k, 1e-6))
 def mbone(n, e=0): b = Mb[n]; return (b.tail_local if e else b.head_local).copy()
@@ -237,8 +237,12 @@ def head_grip(side, u, d, gap=.02):
     d = Vector(d); d = (d - n * d.dot(n)).normalized(); m = Matrix((d.cross(n), d, n)).transposed()
     return wrap(side, Hand(p + n * gap - d * .07, m, curls(0)), head_dist)
 from mathutils.bvhtree import BVHTree
-_b = OB['VictimBody'].data; BODY = BVHTree.FromPolygons([v.co.copy() for v in _b.vertices], [tuple(p.vertices) for p in _b.polygons])
-_h = [(OB[n].matrix_world.copy(), OB[n].data) for n in ('VHead', 'VJaw')]; SKULL = [BVHTree.FromPolygons([m @ v.co for v in d.vertices], [tuple(p.vertices) for p in d.polygons]) for m, d in _h]
+def person_tree(sel, D='/tmp/claude-0/s/232548558242/scratchpad/rb/out/1.npz'):
+    """a real survivor's surface in the rest pose, for the grips and the wounds to lie on"""
+    import numpy as np
+    z = np.load(D); p, ix, pt, g = z['pos'], z['ix'].reshape(-1, 3).astype(int), z['part'], z['groups'] // 3; k = np.arange(len(ix)); t = pt[ix[:, 0]]; ok = (k < g[0] + g[1]) & (t >= 2 if sel == 'head' else t < 2)
+    return BVHTree.FromPolygons([Vector(map(float, v)) for v in p], [tuple(map(int, f)) for f in ix[ok]])
+BODY = person_tree('body'); SKULL = [person_tree('head')]
 def bvh_dist(t, q):
     l, n, _, d = t.find_nearest(q); return d if (q - l).dot(n) > 0 else -d
 def body_dist(q): return bvh_dist(BODY, q)

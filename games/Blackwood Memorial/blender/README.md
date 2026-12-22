@@ -24,3 +24,13 @@ After `export.py`:
 ## Throat Crush
 
 `anim3.py` (run by `anim.py`, name `choke`). Its two recorded sounds, `sfx/choke.mp3` and `sfx/neckcrush.mp3`, are cut from CC0 (public domain) recordings on freesound.org: 194720 "Guy choking" (pfranzen), 826999 "Gurgling-Choking" (JadeW40), 134025 "Necksnap_build" (danielrutterfilms) and 355052 "Bone Crunch" (GreatNate98).
+
+## The people
+
+The nine survivors and their walking, running, crouching and waiting come from the Microsoft Rocketbox Avatar Library (https://github.com/microsoft/Microsoft-Rocketbox), MIT license, copyright (c) 2020 Microsoft: see `people/LICENSE.txt`.
+
+- `people/conv.py <n> <Name>` (list in `cast.txt`) refits one person onto the skeleton the kills are animated on, cuts the mesh at the waist, neck and jaw, bakes the faces and writes `<n>.bin`.
+- `people/lod.mjs` adds a lighter mesh for people far away (needs `meshoptimizer`).
+- `people/anims.py` writes the motion file `people_anims.json`.
+
+`engine.py` and `more.py` read person 1 (`1.npz`, written by `conv.py`), so the claws touch a real body.

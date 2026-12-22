@@ -65,7 +65,12 @@ bpy.context.view_layer.objects.active = tg; tg.select_set(True); bpy.ops.object.
 for o in (hu, tat): bone_parent(o, varm, 'head')
 
 # ---- blood that soaks the shirt, laid on the real chest
-bvt = BVHTree.FromPolygons([v.co.copy() for v in body.data.vertices], [tuple(p.vertices) for p in body.data.polygons])
+def person_tree(sel, D='/tmp/claude-0/s/232548558242/scratchpad/rb/out/1.npz'):
+    """a real survivor's surface in the rest pose, for the grips and the wounds to lie on"""
+    import numpy as np
+    z = np.load(D); p, ix, pt, g = z['pos'], z['ix'].reshape(-1, 3).astype(int), z['part'], z['groups'] // 3; k = np.arange(len(ix)); t = pt[ix[:, 0]]; ok = (k < g[0] + g[1]) & (t >= 2 if sel == 'head' else t < 2)
+    return BVHTree.FromPolygons([Vector(map(float, v)) for v in p], [tuple(map(int, f)) for f in ix[ok]])
+bvt = person_tree('body')
 def on_body(x, z, back=False, y0=None): h = bvt.ray_cast(Vector((x, 1 if back else -1, z)), Vector((0, -1 if back else 1, 0))); return h[0], h[1]
 def stain(name, edge, z1, z0, bone, lift=0.004, m='blood'):
     """edge(t) -> half widths (left, right) from the top (t=0) down to the ragged bottom"""
@@ -86,9 +91,9 @@ bib2 = stain('VBibLow', lambda t: (.066 - .012 * t, .064 - .010 * t), 1.37, 1.05
 # ---- the hole in the chest, and the heart
 HX, HZ = 0.035, 1.315; hp, hn = on_body(HX, HZ)
 hole = [prim('sphere', 'ho', hp - hn * .001, (0.05, 0.006, 0.047), 'maw', r=1, seg=18, rings=8)]
-for k in range(40):
-    a = k / 40 * 6.283 + random.uniform(-.1, .1); r = random.uniform(.040, .058); p, n = on_body(HX + math.cos(a) * r, HZ + math.sin(a) * r)
-    hole.append(prim('sphere', 'hr', p + n * .002, (random.uniform(.005, .014), random.uniform(.004, .008), random.uniform(.005, .017)), random.choice(['flesh', 'flesh', 'blood', 'heart']), r=1, seg=8, rings=6, rot=(0, a, 0)))
+for k in range(70):      # torn cloth and meat round the edge: no two alike, and not in a ring
+    a = random.uniform(0, 6.283); r = random.gauss(.045, .006) + .008 * math.sin(a * 3 + 1); p, n = on_body(HX + math.cos(a) * r, HZ + math.sin(a) * r)
+    hole.append(prim('sphere', 'hr', p + n * random.uniform(-.004, .003), (random.uniform(.003, .010), random.uniform(.003, .007), random.uniform(.004, .013)), random.choice(['flesh', 'flesh', 'blood', 'maw']), r=1, seg=7, rings=5, rot=(random.uniform(-.6, .6), a, random.uniform(-.6, .6))))
 for k, (a, l) in enumerate(((.3, .032), (2.7, .036), (3.5, .028), (5.9, .03), (1.2, .02))):      # rib ends
     p, n = on_body(HX + math.cos(a) * .046, HZ + math.sin(a) * .046); d_ = Vector((-math.cos(a), -.75, -math.sin(a) * .6)).normalized(); q = d_.to_track_quat('Z', 'Y').to_euler()
     hole.append(prim('cone', 'hb', p + d_ * l * .4, (1, .6, 1), 'bone', seg=6, r1=.0085, r2=.003, d=l, rot=tuple(q), smooth=False))
