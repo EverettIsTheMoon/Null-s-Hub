@@ -107,6 +107,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     private inner class Events : M3Player.Listener {
+        /** The last video that was given a second chance. */
+        private var triedAgain: String? = null
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             countedId = null; updateLikeButton(); extendQueue(); saver.save(player)
         }
@@ -119,6 +121,8 @@ class PlaybackService : MediaSessionService() {
                 retries++; app.audio.expire(id); player.prepare(); return
             }
             retries = 0
+            // Decoders stumble now and then, so a video gets one more go.
+            if (clip != null && clip != triedAgain) { triedAgain = clip; player.prepare(); return }
             // A video that won't play is no reason to stop the song.
             if (clip != null && app.online()) {
                 val i = player.currentMediaItemIndex; val at = player.currentPosition; val t = item.toTrack()
