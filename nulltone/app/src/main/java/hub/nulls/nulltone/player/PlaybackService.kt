@@ -10,7 +10,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -52,7 +51,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(app.audio.factory))
+            .setMediaSourceFactory(app.audio.sources)
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 800, 1_500).build())
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build()
@@ -114,12 +113,17 @@ class PlaybackService : MediaSessionService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) { failures = 0 } else saver.save(player) }
         override fun onPlaybackStateChanged(state: Int) { if (state == M3Player.STATE_READY) retries = 0 }
         override fun onPlayerError(error: PlaybackException) {
-            val id = player.currentMediaItem?.mediaId ?: return
+            val item = player.currentMediaItem ?: return; val clip = item.clip; val id = clip ?: item.mediaId
             // Links expire, and YouTube turns some away. Asking for a new one usually works.
             if (retries < 4 && AudioStore.isStaleUrl(error)) {
                 retries++; app.audio.expire(id); player.prepare(); return
             }
             retries = 0
+            // A video that won't play is no reason to stop the song.
+            if (clip != null && app.online()) {
+                val i = player.currentMediaItemIndex; val at = player.currentPosition; val t = item.toTrack()
+                app.player.videoFailed(t); player.replaceMediaItem(i, t.toMediaItem(app.audio.uri(t.id))); player.seekTo(i, at); player.prepare(); return
+            }
             app.player.report(player.currentMediaItem?.toTrack(), error)
             // Skip over the odd unavailable song, but stop if everything is failing.
             val refused = generateSequence<Throwable>(error) { it.cause }.any { it is NetworkRefused }
@@ -141,7 +145,7 @@ class PlaybackService : MediaSessionService() {
 
         // Items lose their address when they cross into the service, so put it back.
         override fun onAddMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo, items: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> =
-            Futures.immediateFuture(items.map { it.buildUpon().setUri(app.audio.uri(it.mediaId)).build() }.toMutableList())
+            Futures.immediateFuture(items.map(app.audio::placed).toMutableList())
 
         override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()

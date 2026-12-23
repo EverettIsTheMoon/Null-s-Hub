@@ -24,7 +24,7 @@ class FakePlayer(private val lengthMs: Long = 158_000) : SimpleBasePlayer(Looper
     private fun done(f: () -> Unit): ListenableFuture<*> { f(); return Futures.immediateVoidFuture() }
 
     override fun getState(): State = State.Builder()
-        .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
+        .setAvailableCommands(Player.Commands.Builder().addAllCommands().remove(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS).build())
         .setPlaylist(items.map { (uid, m) -> MediaItemData.Builder(uid).setMediaItem(m).setDurationUs(lengthMs * 1000).build() })
         .setCurrentMediaItemIndex(if (items.isEmpty()) C.INDEX_UNSET else index).setContentPositionMs { at }
         .setPlayWhenReady(wantsToPlay, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
@@ -42,6 +42,9 @@ class FakePlayer(private val lengthMs: Long = 158_000) : SimpleBasePlayer(Looper
     override fun handleSetPlayWhenReady(play: Boolean) = done { wantsToPlay = play }
     override fun handleSetRepeatMode(mode: Int) = done { repeating = mode }
     override fun handleSetPlaybackParameters(p: PlaybackParameters) = done { rate = p }
+    var output: Any? = null
+    override fun handleSetVideoOutput(v: Any) = done { output = v }
+    override fun handleClearVideoOutput(v: Any?) = done { output = null }
     override fun handlePrepare() = done {}
     override fun handleStop() = done {}
 }

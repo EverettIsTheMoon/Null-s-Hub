@@ -77,6 +77,22 @@ class AccountTest {
         assertEquals(1000L, db.row("L1")!!.likedAt); assertEquals(2000L, db.row("L0")!!.likedAt); db.like(t(2), false); assertNull(db.row("L2")!!.likedAt)
     }
 
+    private fun panel(id: String, type: String) = """{"playlistPanelVideoRenderer":{"videoId":"$id","title":{"runs":[{"text":"T"}]},"navigationEndpoint":{"watchEndpoint":{"musicVideoType":"MUSIC_VIDEO_TYPE_$type"}}}}"""
+    private fun hit(id: String, title: String, by: String, type: String) = """{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"$id"},"overlay":{"watchEndpoint":{"videoId":"$id","musicVideoType":"MUSIC_VIDEO_TYPE_$type"}},
+        "flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"$title"}]}}},{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"$by"},{"text":" • "},{"text":"1M views"},{"text":" • "},{"text":"3:20"}]}}}]}}"""
+
+    @Test fun findsTheVideoForASong() {
+        val song = Track("song", "Blue (feat. Bo)", listOf(ArtistRef("Ada")))
+        fun ask(next: String, search: String = "{}") = run { var got: String? = null; serve({ path, _, signed -> assertTrue("asked as the listener", signed); ok(if ("search" in path) search else next) }) { got = it.videoFor(song) }; got }
+        session.begin(me)
+        assertEquals("paired by YouTube Music", "vid", ask("""{"contents":[{"playlistPanelVideoWrapperRenderer":{"primaryRenderer":${panel("song", "ATV")},"counterpart":[{"counterpartRenderer":${panel("vid", "OMV")}}]}}]}"""))
+        assertEquals("already a video", "song", ask(panel("song", "OMV")))
+        val others = listOf(hit("a", "Ada - Blue", "Someone", "UGC"), hit("b", "Blue (Live)", "Ada", "OMV"), hit("c", "Blue Sky", "Ada", "OMV"), hit("d", "Blue", "Bob", "OMV"))
+        assertNull("nothing close enough", ask(panel("song", "ATV"), "[${others.joinToString()}]"))
+        assertEquals("official one", "e", ask(panel("song", "ATV"), "[${(others + hit("e", "Blue (Official Video)", "Ada", "OMV")).joinToString()}]"))
+        session.end(); serve({ _, _, _ -> fail("asked while signed out"); ok("{}") }) { c -> try { c.videoFor(song); fail() } catch (_: SignedOut) {} }
+    }
+
     @Test fun signingOutForgetsEverything() { session.begin(me); session.likesImported = true; session.end(); assertNull(jar.all); assertNull(Session(App.instance, jar).account.value); assertFalse(session.likesImported) }
 
     @Test fun everyColourStaysReadable() {

@@ -16,6 +16,13 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import hub.nulls.nulltone.App
 import hub.nulls.nulltone.data.DownloadState
 import hub.nulls.nulltone.data.WEB_AGENT
@@ -36,6 +43,9 @@ class AudioStore(private val app: App) {
     private val formats = app.getSharedPreferences("formats", Context.MODE_PRIVATE)
 
     fun uri(trackId: String): Uri = Uri.parse("nulltone://track/$trackId")
+    private fun clipUri(id: String): Uri = Uri.parse("nulltone://clip/$id")
+    /** Where [item] plays from. Addresses don't survive the trip into the service, so this puts them back. */
+    fun placed(item: MediaItem): MediaItem = item.buildUpon().setUri(item.clip?.let(::clipUri) ?: uri(item.mediaId)).build()
 
     val factory: DataSource.Factory = run {
         val http = OkHttpDataSource.Factory(app.http).setUserAgent(WEB_AGENT)
@@ -47,6 +57,23 @@ class AudioStore(private val app: App) {
         val plain = ResolvingDataSource.Factory(http) { it.withUri(Uri.parse(app.own.source(it.uri.lastPathSegment!!).audio)) }
         val own = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(plain).setCacheKeyFactory { it.uri.lastPathSegment!! }.setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         DataSource.Factory { Switch(cached, own) }
+    }
+
+    /** Songs as always; a song shown with its video is that video's sound plus a picture. The picture is only ever streamed, never kept. */
+    val sources: MediaSource.Factory = object : MediaSource.Factory {
+        private val songs = DefaultMediaSourceFactory(factory)
+        private val pictures = ProgressiveMediaSource.Factory({
+            PiecewiseSource(OkHttpDataSource.Factory(app.http).setUserAgent(WEB_AGENT).createDataSource()) { Uri.parse(app.streams.video(it.uri.lastPathSegment!!, if (app.onMeteredNetwork()) 480 else 720).url) }
+        })
+        override fun createMediaSource(item: MediaItem): MediaSource {
+            val clip = item.localConfiguration?.uri?.takeIf { it.host == "clip" }?.lastPathSegment ?: return songs.createMediaSource(item)
+            // The extra query keeps the player from mistaking this for the song on its own.
+            val sound = songs.createMediaSource(item.buildUpon().setUri(uri(clip).buildUpon().appendQueryParameter("with", "video").build()).build())
+            return MergingMediaSource(true, sound, pictures.createMediaSource(MediaItem.fromUri(clipUri(clip))))
+        }
+        override fun getSupportedTypes() = songs.supportedTypes
+        override fun setDrmSessionManagerProvider(p: DrmSessionManagerProvider) = this
+        override fun setLoadErrorHandlingPolicy(p: LoadErrorHandlingPolicy) = this
     }
 
     /** Called for every piece, so a link that expires halfway through a song is renewed without a break. */

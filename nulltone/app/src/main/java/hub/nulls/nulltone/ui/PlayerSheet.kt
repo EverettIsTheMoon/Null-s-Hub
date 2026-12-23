@@ -61,7 +61,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.core.view.WindowCompat
 import androidx.media3.common.Player as M3Player
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.lifecycle.compose.currentStateAsState
 import hub.nulls.nulltone.data.Track
+import hub.nulls.nulltone.data.isOwn
 import hub.nulls.nulltone.lyrics.Lyrics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -166,7 +170,10 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, prefs: hub.nulls
             if (showFull) CompositionLocalProvider(LocalGlass provides stage.takeIf { glass != null }) { Box(Modifier.fillMaxSize().graphicsLayer { val t = ((open.value - .35f) / .65f).coerceIn(0f, 1f); alpha = t; translationY = (1 - t) * px(60.dp) }) {
                 Row(Modifier.fillMaxWidth().padding(top = with(density) { top.toDp() }).height(56.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     TintButton(Icons.Rounded.KeyboardArrowDown, "Close player", tint) { scope.launch { settle(0f) } }
-                    SleepNote(Modifier.weight(1f), tint)
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (!track.isOwn) VideoSwitch(player.wantsVideo, tint) { player.chooseVideo(it); if (player.wantsVideo) pane = Pane.Art }
+                        SleepNote(Modifier, tint)
+                    }
                     if (pane == Pane.Lyrics) TintButton(Icons.Rounded.Tune, "Lyrics options", tint, onClick = onLyricsOptions)
                     TintButton(Icons.Rounded.MoreVert, "Song options", tint) { ui.menu = MenuTarget(track) }
                 }
@@ -204,6 +211,23 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, prefs: hub.nulls
                 }
             } }
 
+            // The video takes the cover's place while the cover is what would be showing.
+            val started = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+            val watching = player.wantsVideo && !track.isOwn && isOpen && pane == Pane.Art && started
+            LaunchedEffect(watching, track.id) { if (watching) player.findVideo() }
+            val picture = player.picture.takeIf { watching }
+            if (watching) {
+                DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
+                val ratio = picture ?: (16f / 9); val roomW = stageW - (if (wide) px(24.dp) else 0f); val roomH = stageBottom - stageTop
+                val vw = minOf(roomW, roomH * ratio); val vh = vw / ratio
+                androidx.compose.ui.viewinterop.AndroidView({ android.view.TextureView(it).also(player::watch) },
+                    Modifier.offset { androidx.compose.ui.unit.IntOffset(((stageW - vw) / 2).roundToInt(), (stageTop + (roomH - vh) / 2).roundToInt()) }
+                        .size(with(density) { vw.toDp() }, with(density) { vh.toDp() }).graphicsLayer { alpha = if (player.picture != null) ((open.value - .5f) * 2).coerceIn(0f, 1f) else 0f }
+                        .semantics { contentDescription = "Music video" },
+                    onRelease = { player.watch(null) })
+            }
+            val covered by animateFloatAsState(if (picture != null) 0f else 1f, tween(250), label = "covered")
+
             // The cover, above everything. Swipe it sideways to change song.
             val slide = remember { Animatable(0f) }
             val span = art + px(28.dp)
@@ -220,7 +244,7 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, prefs: hub.nulls
                     val t = open.value.coerceIn(0f, 1f)
                     val r = mix(artMini, mix(artBig, artSmall, if (wide) 0f else shift.value), t)
                     transformOrigin = TransformOrigin(0f, 0f); translationX = r.left; translationY = r.top; scaleX = r.width / art; scaleY = scaleX
-                    if (wide) alpha = 1 - shift.value * t
+                    alpha = covered * if (wide) 1 - shift.value * t else 1f
                 }
                 .draggable(rememberDraggableState { d -> scope.launch { slide.snapTo(slide.value + d) } }, Orientation.Horizontal, enabled = isOpen && pane == Pane.Art, onDragStopped = { v ->
                     val go = slide.value + v * .15f
@@ -358,6 +382,21 @@ private fun PaneTab(label: String, icon: ImageVector, on: Boolean, tint: Tint, m
     val pane = LocalGlass.current
     Row(modifier.press(source).height(44.dp).then(if (pane != null) Modifier.glass(pane, CircleShape, if (on) fill.copy(alpha = .88f) else fill.copy(alpha = fill.alpha * .7f), overPage = false) else Modifier.clip(CircleShape).background(fill)).clickable(source, null, onClick = onClick).semantics { this.contentDescription = if (on) "Hide $label" else "Show $label" }, Arrangement.Center, Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(20.dp), tint = ink); Text(label, Modifier.padding(start = 8.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge, color = ink)
+    }
+}
+
+/** Song or music video, for whatever is playing. */
+@Composable
+private fun VideoSwitch(video: Boolean, tint: Tint, onChoose: (Boolean) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    Row(Modifier.height(36.dp).clip(CircleShape).background(tint.faint).padding(3.dp).selectableGroup()) {
+        listOf("Audio" to false, "Video" to true).forEach { (label, mine) ->
+            val on = video == mine
+            val fill by animateColorAsState(if (on) tint.ink else Color.Transparent, label = "switch"); val ink by animateColorAsState(if (on) tint.base else tint.ink, label = "switchInk")
+            Box(Modifier.fillMaxHeight().clip(CircleShape).background(fill).selectable(on, role = androidx.compose.ui.semantics.Role.Tab) { if (!on) { haptic.performHapticFeedback(HapticFeedbackType.ContextClick); onChoose(mine) } }.padding(horizontal = 18.dp), Alignment.Center) {
+                Text(label, style = MaterialTheme.typography.labelLarge, color = ink)
+            }
+        }
     }
 }
 

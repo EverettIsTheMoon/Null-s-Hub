@@ -8,6 +8,7 @@ import androidx.media3.common.util.UnstableApi
 import hub.nulls.nulltone.data.*
 import hub.nulls.nulltone.lyrics.Line
 import hub.nulls.nulltone.lyrics.LyricsParser
+import hub.nulls.nulltone.player.clip
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Before
@@ -73,6 +74,22 @@ class ScreensTest {
         assertTrue("clock moves by itself", shown("0:10")); fake.at = 61_000; pass(500); assertTrue(shown("1:01"))
         tap("Show Lyrics"); pass(1500); shot("lyrics")
         ui.onNodeWithText("This is line number 13").performClick(); pass(600); assertEquals(65_000, fake.at)
+    }
+
+    @Test fun switchesBetweenAudioAndVideo() {
+        play(); ui.onAllNodesWithText("Balboa")[0].performClick(); pass(1500); fake.at = 30_000
+        tap("Video"); until("the way in") { shown("Sign in with Google in Settings", part = true) }; assertFalse(app.player.wantsVideo); assertNull(fake.currentMediaItem!!.clip)
+        app.player.lookUp = { if (it.title == "Balboa") "vid1" else null }
+        app.player.signedIn = { true }
+        tap("Video"); until("the reason") { shown("You're offline", part = true) }; assertFalse(app.player.wantsVideo)
+        app.getSystemService(android.net.ConnectivityManager::class.java).let { net -> val can = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance(); shadowOf(can).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET); shadowOf(net).setNetworkCapabilities(net.activeNetwork, can) }
+        tap("Video"); until("the video to be playing") { fake.currentMediaItem?.clip == "vid1" }
+        assertEquals("Balboa", app.player.current?.title); assertEquals("same place in the song", 30_000, fake.currentPosition); assertNotNull("has a screen", fake.output); assertEquals(5, fake.mediaItemCount); shot("video")
+        tap("Show Lyrics"); pass(900); assertNull("nothing to show it on", fake.output); tap("Hide Lyrics"); pass(900); assertNotNull(fake.output)
+        tap("Next"); until("no video for the next one") { shown("There's no video for Archfiend") }; assertNull(fake.currentMediaItem!!.clip)
+        tap("Audio"); pass(300); assertTrue("songs already passed too", (0 until fake.mediaItemCount).all { fake.getMediaItemAt(it).clip == null }); tap("Video")
+        tap("Previous"); if (app.player.current?.title != "Balboa") tap("Previous"); until("back on the video") { fake.currentMediaItem?.clip == "vid1" }
+        tap("Audio"); pass(500); assertNull(fake.currentMediaItem!!.clip); assertNull(fake.output); assertEquals("Balboa", app.player.current?.title)
     }
 
     @Test fun draggingTheSeekBarShowsTheWords() {

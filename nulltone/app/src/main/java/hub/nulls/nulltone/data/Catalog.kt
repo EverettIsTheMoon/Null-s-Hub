@@ -206,6 +206,29 @@ class Catalog(private val http: OkHttpClient, private val session: Session? = nu
         return root.find("playlistPanelRenderer")["contents"].list.mapNotNull(::panelTrack).distinctBy { it.id }
     }
 
+    /**
+     * The music video that goes with a song, or null when there isn't one. Only for signed-in listeners:
+     * YouTube Music doesn't pair songs with their videos for anyone else.
+     */
+    suspend fun videoFor(t: Track): String? {
+        val root = mine(path = "next") {
+            put("videoId", t.id); put("playlistId", "RDAMVM${t.id}"); put("isAudioOnly", true); put("enablePersistentPlaylistPanel", true)
+        }
+        for (w in root.findAll("playlistPanelVideoWrapperRenderer")) {
+            val song = w.at("primaryRenderer", "playlistPanelVideoRenderer", "videoId").str
+            val video = w["counterpart"][0].at("counterpartRenderer", "playlistPanelVideoRenderer", "videoId").str ?: continue
+            if (song == t.id || video == t.id) return video
+        }
+        val self = root.findAll("playlistPanelVideoRenderer").firstOrNull { it["videoId"].str == t.id }
+        if (self.find("musicVideoType").str.let { it != null && it != SONG }) return t.id // Already a video.
+        // Not every pair is listed, so look for an official video by the same artist.
+        val found = call("search") { put("query", "${t.artistLine} ${t.title}"); put("params", SearchFilter.Videos.params) }
+        return found.findAll("musicResponsiveListItemRenderer").firstNotNullOfOrNull { e ->
+            val v = (row(e) as? SongEntry)?.track ?: return@firstNotNullOfOrNull null
+            v.id.takeIf { e.find("musicVideoType").str == OFFICIAL && sameSong(t, v) }
+        }
+    }
+
     /** Title, artist and artwork for a bare video id, for example from a shared link. */
     suspend fun track(id: String): Track? = radio(id).firstOrNull { it.id == id }
 
@@ -296,6 +319,17 @@ class Catalog(private val http: OkHttpClient, private val session: Session? = nu
     }
 
     companion object {
+        private const val SONG = "MUSIC_VIDEO_TYPE_ATV"
+        private const val OFFICIAL = "MUSIC_VIDEO_TYPE_OMV"
+        private val OTHER_TAKE = Regex("""\b(live|remix|acoustic|instrumental|cover|karaoke|slowed|sped|reverb|session|behind)\b""", RegexOption.IGNORE_CASE)
+
+        internal fun sameSong(song: Track, video: Track): Boolean {
+            fun plain(s: String) = s.lowercase().replace(Regex("""[(\[].*?[)\]]"""), " ").replace(Regex("""\b(feat|ft)\b.*"""), " ").filter { it.isLetterOrDigit() }
+            val title = plain(song.title)
+            return title.isNotEmpty() && title == plain(video.title.substringAfter(" - ").takeIf { plain(it) == title } ?: video.title) &&
+                song.artists.any { a -> video.artists.any { plain(it.name) == plain(a.name) } } &&
+                OTHER_TAKE.findAll(video.title).all { it.value.lowercase() in song.title.lowercase() }
+        }
         private val KINDS = setOf("Song", "Video", "Episode", "Single", "Album", "EP")
         private val COUNT = Regex("""^[\d.,]+[KMB]? (plays|views|likes)$|^\d{4}$""")
 

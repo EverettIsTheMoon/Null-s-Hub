@@ -20,13 +20,17 @@ import kotlinx.serialization.json.Json
 import java.io.File
 
 private const val TRACK = "track"
+private const val CLIP = "clip"
 
-fun Track.toMediaItem(uri: Uri? = null): MediaItem = MediaItem.Builder().setMediaId(id).setUri(uri)
+/** The YouTube id of the video being shown with this song, when there is one. */
+val MediaItem.clip: String? get() = mediaMetadata.extras?.getString(CLIP)
+
+fun Track.toMediaItem(uri: Uri? = null, clip: String? = null): MediaItem = MediaItem.Builder().setMediaId(id).setUri(uri)
     .setMediaMetadata(
         MediaMetadata.Builder().setTitle(title).setArtist(artistLine).setAlbumTitle(album)
             .setArtworkUri(artAt(art, 720)?.let(Uri::parse)).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
             .setIsPlayable(true).setIsBrowsable(false)
-            .setExtras(Bundle().apply { putString(TRACK, Json.encodeToString(this@toMediaItem)) }).build()
+            .setExtras(Bundle().apply { putString(TRACK, Json.encodeToString(this@toMediaItem)); clip?.let { putString(CLIP, it) } }).build()
     ).build()
 
 fun MediaItem.toTrack(): Track = mediaMetadata.extras?.getString(TRACK)?.let { runCatching { Json.decodeFromString<Track>(it) }.getOrNull() }

@@ -52,6 +52,11 @@ class AudioTest {
         source.close(); assertEquals("length known up front", promised, out.size().toLong()); return out.toByteArray()
     }
 
+    @Test fun picksAPictureThePhoneCanShow() {
+        val all = listOf(VideoSource("a", 1080, "avc1.64"), VideoSource("b", 720, "avc1.4d"), VideoSource("c", 480, "avc1.4d"), VideoSource("d", 720, "av01.0"), VideoSource("e", 720, "vp9"))
+        assertEquals("b", Streams.pickVideo(all, 720)!!.url); assertEquals("c", Streams.pickVideo(all, 480)!!.url); assertEquals("e", Streams.pickVideo(all.drop(3), 720)!!.url); assertEquals("smallest if all are too big", "c", Streams.pickVideo(all, 100)!!.url); assertNull(Streams.pickVideo(emptyList(), 720))
+    }
+
     @Test fun readsAWholeSongInPieces() = serve { url -> assertArrayEquals(song, read(url, 0)); assertEquals(3, asked) }
     @Test fun startsAnywhere() = serve { url -> assertArrayEquals(song.copyOfRange(1_300_000, song.size), read(url, 1_300_000)) }
     @Test fun readsJustAPart() = serve { url -> assertArrayEquals(song.copyOfRange(1_000_000, 2_200_000), read(url, 1_000_000, 1_200_000)) }

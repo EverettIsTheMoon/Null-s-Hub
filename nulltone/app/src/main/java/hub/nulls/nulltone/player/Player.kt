@@ -52,6 +52,59 @@ class Player(private val app: App) {
     val messages = said.asSharedFlow()
     fun say(text: String) { said.tryEmit(text) }
 
+    // --- Video -----------------------------------------------------------------------------
+
+    /** Whether the listener has the switch on Video. Resets when the app closes. */
+    var wantsVideo by mutableStateOf(false); private set
+    /** Width over height of the picture that's playing, or null when there is none yet. */
+    var picture by mutableStateOf<Float?>(null); private set
+    private var isClip by mutableStateOf(false)
+    /** Songs already looked up, with null for the ones that have no video. */
+    private val clips = HashMap<String, String?>()
+    /** Tests put stand-ins here. */
+    internal var signedIn: () -> Boolean = { app.session.active }
+    internal var lookUp: suspend (Track) -> String? = { app.catalog.videoFor(it) }
+
+    fun chooseVideo(on: Boolean) {
+        if (on && !signedIn()) { say("Sign in with Google in Settings to watch music videos"); return }
+        if (on && !app.online()) { say("You're offline. Videos are only streamed, so they need a connection."); return }
+        wantsVideo = on
+        // Asking again is a good time to give a video that failed another chance.
+        if (on) current?.let { if (clips[it.id] == null) clips.remove(it.id) } else { show(null); songsOnly() }
+    }
+
+    /** Swaps the current song for its video. The interface calls this while there's somewhere to show it. */
+    suspend fun findVideo() {
+        val t = current ?: return
+        if (!wantsVideo || t.isOwn || isClip || !app.online()) return
+        if (!signedIn()) { wantsVideo = false; return }
+        if (t.id !in clips) clips[t.id] = try { lookUp(t) } catch (e: java.io.IOException) { say("Couldn't look for the video. ${e.message}"); return }.also { if (it == null) say("There's no video for ${t.title}") }
+        val clip = clips[t.id] ?: return
+        if (wantsVideo && current?.id == t.id) show(clip)
+    }
+
+    private fun show(clip: String?) = with { c ->
+        val now = c.currentMediaItem ?: return@with
+        if (now.clip == clip) return@with
+        val i = c.currentMediaItemIndex; val at = c.currentPosition
+        c.replaceMediaItem(i, now.toTrack().toMediaItem(clip = clip)); c.seekTo(i, at)
+        if (c.playbackState == M3Player.STATE_IDLE) c.prepare()
+    }
+
+    /** Songs already passed go back to being just songs too. */
+    private fun songsOnly() = with { c ->
+        for (i in 0 until c.mediaItemCount) if (i != c.currentMediaItemIndex) c.getMediaItemAt(i).let { if (it.clip != null) c.replaceMediaItem(i, it.toTrack().toMediaItem()) }
+    }
+
+    /** With nowhere to show it, the picture isn't fetched either. The sound carries on. */
+    fun watch(view: android.view.TextureView?) = with { c ->
+        if (view != null) c.setVideoTextureView(view) else c.clearVideoSurface()
+        if (c.isCommandAvailable(M3Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS))
+            c.trackSelectionParameters = c.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, view == null).build()
+    }
+
+    fun videoFailed(t: Track) { clips[t.id] = null; say("The video for ${t.title} wouldn't play, so here's the song") }
+
     private var controller: M3Player? = null
     private val waiting = mutableListOf<(M3Player) -> Unit>()
     private var uids = 0L
@@ -207,7 +260,12 @@ class Player(private val app: App) {
         playing = c.playWhenReady && c.playbackState != M3Player.STATE_ENDED && c.playbackState != M3Player.STATE_IDLE
         buffering = c.playbackState == M3Player.STATE_BUFFERING && c.playWhenReady
         durationMs = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: (current?.durationSec ?: 0) * 1000L
-        repeat = c.repeatMode; speed = c.playbackParameters.speed
+        repeat = c.repeatMode; speed = c.playbackParameters.speed; seePicture(c)
+    }
+
+    private fun seePicture(c: M3Player) {
+        isClip = c.currentMediaItem?.clip != null
+        val s = c.videoSize; picture = if (isClip && s.width > 0 && s.height > 0) s.width * s.pixelWidthHeightRatio / s.height else null
     }
 
     private inner class Mirror(private val c: M3Player) : M3Player.Listener {
@@ -222,7 +280,7 @@ class Player(private val app: App) {
             playing = c.playWhenReady && c.playbackState != M3Player.STATE_ENDED && c.playbackState != M3Player.STATE_IDLE
             buffering = c.playbackState == M3Player.STATE_BUFFERING && c.playWhenReady
             durationMs = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: (current?.durationSec ?: 0) * 1000L
-            repeat = c.repeatMode; speed = c.playbackParameters.speed
+            repeat = c.repeatMode; speed = c.playbackParameters.speed; seePicture(c)
         }
     }
 }

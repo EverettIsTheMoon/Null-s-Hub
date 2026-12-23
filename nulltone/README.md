@@ -8,6 +8,7 @@ An Android music player that streams from YouTube Music, with lyrics at the cent
 - **Lyrics from any server**: add any LRCLIB-compatible domain, or any address using `{title}`, `{artist}`, `{album}`, `{duration}` or `{videoId}`. It reads LRC, word-timed LRC, TTML, JSON and plain text. Sources are tried in the order you choose.
 - **A seek bar made of the lyrics**: thick where there's singing, thin where there isn't. Drag it to see the words you'd land on.
 - **Sync your own lyrics**: tap along with the song, fix any line, then keep it or publish it to LRCLIB.
+- **Audio or video**: signed in with Google, a switch at the top of the player swaps a song for its music video and back, keeping your place. Videos are only ever streamed, up to 720p, or 480p on mobile data; downloads stay audio only. The picture isn't fetched while the player is closed or showing lyrics.
 - **Google sign-in, if you want it**: your YouTube Music playlists, albums, artists, likes and recommendations. You sign in on Google's own page, and the session stays in the phone's WebView, out of backups. Songs themselves are still fetched without the account.
 - **Themes**: light, dark, pure black, any color, and liquid glass (blur needs Android 12, bent edges Android 13).
 - Likes, playlists, history, queue reordering, sleep timer, speed, notification and headset controls.

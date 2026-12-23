@@ -25,6 +25,8 @@ enum class Quality(val label: String, val detail: String) {
     companion object { val streaming = entries - Kbps320 }
 }
 
+data class VideoSource(val url: String, val height: Int, val codec: String)
+
 data class AudioSource(val url: String, val itag: Int, val kbps: Int, val codec: String, val expiresAt: Long)
 
 /** YouTube is refusing this whole network for now, so trying other songs would only make it worse. */
@@ -32,7 +34,8 @@ class NetworkRefused : IOException("YouTube wants this network to prove it isn't
 
 /** Turns a track id into a playable audio URL. URLs last a few hours, so they are cached until they near expiry. */
 class Streams(private val http: OkHttpClient) {
-    private val cache = ConcurrentHashMap<String, List<AudioSource>>()
+    private class Found(val audio: List<AudioSource>, val video: List<VideoSource>)
+    private val cache = ConcurrentHashMap<String, Found>()
     private val locks = ConcurrentHashMap<String, Any>()
 
     init { NewPipe.init(Bridge()) }
@@ -40,20 +43,26 @@ class Streams(private val http: OkHttpClient) {
     /** Blocking; call off the main thread. [pinnedItag] keeps a partly cached song on the format it started with. */
     @Throws(IOException::class)
     fun resolve(id: String, quality: Quality, pinnedItag: Int? = null): AudioSource {
-        val sources = synchronized(locks.getOrPut(id) { Any() }) {
-            cache[id]?.takeIf { it.first().expiresAt > System.currentTimeMillis() + 5 * 60_000 } ?: load(id).also { cache[id] = it }
-        }
+        val sources = find(id).audio
         return sources.firstOrNull { it.itag == pinnedItag } ?: pick(sources, quality)
     }
 
+    private fun find(id: String): Found = synchronized(locks.getOrPut(id) { Any() }) {
+        cache[id]?.takeIf { it.audio.first().expiresAt > System.currentTimeMillis() + 5 * 60_000 } ?: load(id).also { cache[id] = it }
+    }
+
+    /** The picture alone, no taller than [maxHeight]. Blocking, like [resolve]. */
+    @Throws(IOException::class)
+    fun video(id: String, maxHeight: Int): VideoSource = pickVideo(find(id).video, maxHeight) ?: throw IOException("This song has no video")
+
     /** For tests: links that didn't come from YouTube. */
-    internal fun put(id: String, sources: List<AudioSource>) { cache[id] = sources }
+    internal fun put(id: String, sources: List<AudioSource>, video: List<VideoSource> = emptyList()) { cache[id] = Found(sources, video) }
 
     fun forget(id: String) { cache.remove(id) }
 
-    private fun load(id: String): List<AudioSource> {
-        val streams = try {
-            ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$id").run { fetchPage(); audioStreams }
+    private fun load(id: String): Found {
+        val (streams, pictures) = try {
+            ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$id").run { fetchPage(); audioStreams to videoOnlyStreams.orEmpty() }
         } catch (e: CancellationException) { throw e
         } catch (e: IOException) { throw e
         } catch (e: Exception) {
@@ -61,10 +70,12 @@ class Streams(private val http: OkHttpClient) {
             if (e is ReCaptchaException || "not a bot" in why || "LOGIN_REQUIRED" in why) throw NetworkRefused()
             throw IOException(why.ifEmpty { "This song isn't available" }, e)
         }
-        return streams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+        val video = pictures.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }.map { VideoSource(it.content, it.height, it.codec.orEmpty()) }
+        val audio = streams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
             // Prefer original audio over dubbed tracks when a video carries several languages.
             .let { all -> all.filter { it.audioTrackType == null || it.audioTrackType?.name == "ORIGINAL" }.ifEmpty { all } }
             .map(::toSource).ifEmpty { throw IOException("YouTube didn't return any audio for this song") }
+        return Found(audio, video)
     }
 
     private fun toSource(s: AudioStream): AudioSource {
@@ -90,6 +101,12 @@ class Streams(private val http: OkHttpClient) {
     }
 
     companion object {
+        /** H.264 first, since every phone can decode it in hardware. */
+        fun pickVideo(all: List<VideoSource>, maxHeight: Int): VideoSource? {
+            val best = all.filter { it.codec.startsWith("avc1") }.ifEmpty { all.filter { it.codec.startsWith("vp") } }.ifEmpty { all }
+            return best.filter { it.height <= maxHeight }.maxByOrNull { it.height } ?: best.minByOrNull { it.height }
+        }
+
         fun pick(all: List<AudioSource>, quality: Quality): AudioSource = when (quality) {
             Quality.High, Quality.Kbps320 -> all.maxBy { it.kbps }
             Quality.Balanced -> all.filter { it.kbps <= 135 }.maxByOrNull { it.kbps } ?: all.minBy { it.kbps }
