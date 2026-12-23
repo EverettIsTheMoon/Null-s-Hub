@@ -47,9 +47,9 @@ fun ProvidersScreen(onBack: () -> Unit) {
             item {
                 Column(Modifier.padding(horizontal = 24.dp, vertical = 18.dp)) {
                     Text("Add songs from this phone", style = MaterialTheme.typography.titleLarge)
-                    Text("Titles, artwork and lyrics are read from the files. To add synced lyrics from a separate file, pick song.mp3 and song.lrc together.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
-                    // Many phones don't know what a .lrc file is, so a narrower list would grey them out.
-                    Button({ pick.launch(arrayOf("audio/*", "application/ogg", "application/octet-stream", "application/x-subrip", "text/*")) }) { Icon(Icons.Rounded.FolderOpen, null, Modifier.size(20.dp)); Text("Choose files", Modifier.padding(start = 8.dp)) }
+                    Text("Titles and artwork are read from the files, and lyrics from MP3s that have them. To add lyrics from a separate file, pick song.mp3 and song.lrc together.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+                    // Android doesn't know what a .lrc file is, so asking for less than everything greys them out.
+                    Button({ pick.launch(arrayOf("*/*")) }) { Icon(Icons.Rounded.FolderOpen, null, Modifier.size(20.dp)); Text("Choose files", Modifier.padding(start = 8.dp)) }
 
                     Text("Add a web address", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 28.dp))
                     OutlinedTextField(input, { input = it; problem = null }, Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("Domain or address") }, placeholder = { Text("music.example.com") }, singleLine = true, isError = problem != null,

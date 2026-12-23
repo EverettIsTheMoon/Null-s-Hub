@@ -142,6 +142,17 @@ class ScreensTest {
         tap("Options for Mancer"); pass(600); shot("menu"); tap("Play next"); assertEquals("Mancer", app.player.queue[1].track.title)
     }
 
+    @Test fun yourOwnMusicShowsUpEverywhere() {
+        runBlocking { app.own.providers.value.forEach { app.own.remove(it) }
+            app.own.add(ProvidersTest.mp3("Paper Moon", "Ada", "Night Bus", "[00:01.00]First line\n[00:05.00]Second line").inputStream(), "x.mp3") }
+        pass(800); until("home shelf") { shown("On this phone") && shown("Paper Moon") }
+        tap("Settings"); tap("Music providers"); until("providers") { shown("Choose files") && shown("YouTube Music") && shown("On this phone") }; shot("providers")
+        tap("On this phone"); until("its songs") { shown("Paper Moon") }; ui.onAllNodesWithText("Paper Moon")[0].performClick(); pass(900)
+        assertEquals("Paper Moon", app.player.current?.title)
+        fake.at = 5_500; until("its own lyrics in the mini player") { shown("Second line") }
+        tap("Back"); tap("Back"); tap("Back"); tap("Library"); until("library") { shown("Your music") && shown("Night Bus") }; shot("own-library")
+    }
+
     @Test fun lyricsSourcesAndSettings() {
         tap("Settings"); shot("settings"); tap("Lyrics sources"); until("sources") { shown("LRCLIB") }
         ui.onNode(hasSetTextAction()).performTextInput("https://example.com/find?song={title}&by={artist}"); pass(200); tap("Check and add"); until("added") { shown("example.com") }

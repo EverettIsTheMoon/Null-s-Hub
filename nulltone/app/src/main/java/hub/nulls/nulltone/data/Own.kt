@@ -118,7 +118,8 @@ class Own(private val app: App) {
         val named = uris.map { it to nameOf(it) }
         val (words, audio) = named.partition { it.second.substringAfterLast('.').lowercase() in setOf("lrc", "txt") }
         val lyrics = words.associate { (u, n) -> n.substringBeforeLast('.') to runCatching { open(u).use { it.readNBytesCompat(1 shl 20).decodeToString().removePrefix("\uFEFF") } }.getOrNull() }
-        audio.mapNotNull { (u, n) -> try { add(open(u), n, lyrics[n.substringBeforeLast('.')]) } catch (e: IOException) { null } catch (e: SecurityException) { null } }
+        // Each new song goes to the top of the list, so go backwards to leave an album in order.
+        audio.sortedByDescending { it.second.lowercase() }.mapNotNull { (u, n) -> try { add(open(u), n, lyrics[n.substringBeforeLast('.')]) } catch (e: IOException) { null } catch (e: SecurityException) { null } }
     }
 
     private fun open(u: Uri): InputStream = app.contentResolver.openInputStream(u) ?: throw IOException("Couldn't open the file")
