@@ -51,6 +51,10 @@ fun SettingsScreen(onBack: () -> Unit) {
         TopBar("Settings", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalDock.current + 16.dp)) {
             AccountRow()
+            val providers by ui.app.own.providers.collectAsStateWithLifecycle()
+            Group("Music") {
+                MenuItem(Icons.Rounded.LibraryMusic, "Music providers", (listOf("YouTube Music") + providers.map { it.name }).joinToString(", ")) { ui.navigate("providers") }
+            }
             Group("Audio quality") {
                 Pick("On Wi-Fi", p.wifiQuality, Quality.streaming, { it.label }, { it.detail }, p.wifiQuality.detail) { v -> settings.edit { it.copy(wifiQuality = v) } }
                 Pick("On mobile data", p.mobileQuality, Quality.streaming, { it.label }, { it.detail }, p.mobileQuality.detail) { v -> settings.edit { it.copy(mobileQuality = v) } }

@@ -137,6 +137,11 @@ abstract class LibraryDao {
     @Query("DELETE FROM playlists WHERE id=:id") protected abstract suspend fun dropPlaylist(id: Long)
     @Transaction open suspend fun deletePlaylist(id: Long) { unlinkAll(id); dropPlaylist(id) }
 
+    @Query("DELETE FROM playlist_tracks WHERE trackId=:id") protected abstract suspend fun unlinkTrack(id: String)
+    @Query("DELETE FROM tracks WHERE id=:id") protected abstract suspend fun dropTrack(id: String)
+    /** Removes every trace of a song. */
+    @Transaction open suspend fun forget(id: String) { unlinkTrack(id); dropLyrics(id); dropTrack(id) }
+
     @Upsert abstract suspend fun save(row: SavedRow)
     @Query("DELETE FROM saved WHERE id=:id") abstract suspend fun unsave(id: String)
     @Query("SELECT * FROM saved ORDER BY savedAt DESC") abstract fun saved(): Flow<List<SavedRow>>

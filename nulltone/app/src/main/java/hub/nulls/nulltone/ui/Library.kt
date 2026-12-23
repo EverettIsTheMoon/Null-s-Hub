@@ -69,7 +69,8 @@ fun FloatingBack(onBack: () -> Unit) = Box(Modifier.statusBarsPadding().padding(
 @Composable
 fun CollectionScreen(id: String, onBack: () -> Unit) {
     val ui = LocalUi.current; val scope = rememberCoroutineScope(); val context = LocalContext.current
-    val vm = viewModel(key = "c$id") { Loader { ui.app.catalog.collection(id) } }
+    val vm = viewModel(key = "c$id") { Loader { if (isOwn(id)) ui.app.own.collection(id) else ui.app.catalog.collection(id) } }
+    if (isOwn(id)) { val mine by ui.app.own.providers.collectAsStateWithLifecycle(); LaunchedEffect(mine) { vm.reload() } }
     val saved by remember(id) { ui.app.db.isSaved(id) }.collectAsStateWithLifecycle(false)
     var gathering by remember { mutableStateOf(false) }
     /** Long playlists arrive in pages; anything that acts on "all of it" fetches the rest first. */
@@ -101,7 +102,7 @@ fun CollectionScreen(id: String, onBack: () -> Unit) {
                                     DropdownMenuItem({ Text("Play next") }, { more = false; withAll(p) { ui.player.playNext(it) } })
                                     DropdownMenuItem({ Text("Add to queue") }, { more = false; withAll(p) { ui.player.enqueue(it) } })
                                     DropdownMenuItem({ Text("Add to a playlist") }, { more = false; withAll(p) { ui.pickPlaylistFor = it } })
-                                    DropdownMenuItem({ Text("Share") }, { more = false; ui.share(context, p.title, if (p.isAlbum) "https://music.youtube.com/browse/$id" else "https://music.youtube.com/playlist?list=${id.removePrefix("VL")}") })
+                                    if (!isOwn(id)) DropdownMenuItem({ Text("Share") }, { more = false; ui.share(context, p.title, if (p.isAlbum) "https://music.youtube.com/browse/$id" else "https://music.youtube.com/playlist?list=${id.removePrefix("VL")}") })
                                 }
                             }
                         }
@@ -172,7 +173,7 @@ fun LibraryScreen() {
     val ui = LocalUi.current; val db = ui.app.db; val scope = rememberCoroutineScope()
     val liked by remember { db.liked() }.collectAsStateWithLifecycle(emptyList()); val downloads by remember { db.downloads() }.collectAsStateWithLifecycle(emptyList())
     val lists by remember { db.playlists() }.collectAsStateWithLifecycle(emptyList()); val saved by remember { db.saved() }.collectAsStateWithLifecycle(emptyList())
-    var naming by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }; val providers by ui.app.own.providers.collectAsStateWithLifecycle()
     LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = screenPadding().let { PaddingValues(20.dp, it.calculateTopPadding(), 20.dp, it.calculateBottomPadding()) },
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         fun wide(key: String, c: @Composable () -> Unit) = item(key, { GridItemSpan(maxLineSpan) }) { c() }
@@ -198,6 +199,12 @@ fun LibraryScreen() {
         }
         if (lists.isEmpty()) wide("none") { Text("Make one here, or add a song to a new playlist from its menu.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(lists, key = { "l${it.id}" }) { p -> Tile(p.name, songs(p.count), p.art, false, { ui.navigate("playlist/${p.id}") }) }
+        val albums = providers.flatMap(ui.app.own::albums)
+        if (providers.isNotEmpty()) {
+            wide("own") { Text("Your music", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp)) }
+            items(providers, key = { "o${it.id}" }) { p -> Tile(p.name, songs(p.songs.size), p.songs.firstNotNullOfOrNull { it.track.art }, false, { ui.navigate("collection/${p.pageId}") }) }
+            items(albums, key = { "oa${it.id}" }) { a -> Tile(a.title, a.subtitle, a.art, false, { ui.open(a) }) }
+        }
         when (val mine = ui.library) {
             null -> Unit
             Load.Busy -> { wide("mine") { Text("From your YouTube Music", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp)) }; wide("mineBusy") { LinearProgressIndicator(Modifier.fillMaxWidth()) } }
@@ -216,7 +223,7 @@ fun LibraryScreen() {
     }
     if (naming) NameDialog("New playlist", "", "Create", { naming = false }) { name -> naming = false; scope.launch { val id = db.addPlaylist(PlaylistRow(name = name, createdAt = System.currentTimeMillis())); ui.navigate("playlist/$id") } }
 }
-private fun songs(n: Int) = if (n == 1) "1 song" else "$n songs"
+internal fun songs(n: Int) = if (n == 1) "1 song" else "$n songs"
 
 @Composable
 private fun Shortcut(icon: ImageVector, label: String, detail: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 58.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -371,10 +378,11 @@ fun TrackMenu(target: MenuTarget, onDismiss: () -> Unit) {
             }
             val current = ui.isCurrent(t)
             if (!current) { MenuItem(Icons.Rounded.QueuePlayNext, "Play next") { act { ui.player.playNext(listOf(t)) } }; MenuItem(Icons.AutoMirrored.Rounded.QueueMusic, "Add to queue") { act { ui.player.enqueue(listOf(t)) } } }
-            MenuItem(Icons.Rounded.Radio, "Start a mix") { act { ui.player.playWithRadio(t) } }
+            if (!t.isOwn) MenuItem(Icons.Rounded.Radio, "Start a mix") { act { ui.player.playWithRadio(t) } }
             MenuItem(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to playlist") { onDismiss(); ui.pickPlaylistFor = listOf(t) }
             target.fromPlaylist?.let { p -> MenuItem(Icons.Rounded.PlaylistRemove, "Remove from this playlist") { act { ui.app.scope.launch { ui.app.db.removeFrom(p, t.id) } } } }
-            when (row?.download ?: DownloadState.None) {
+            if (ui.app.own.onPhone(t.id)) MenuItem(Icons.Rounded.DeleteOutline, "Remove from Nulltone", "Deletes the app's copy") { act { ui.app.scope.launch { ui.app.own.remove(t.id) } } }
+            else when (row?.download ?: DownloadState.None) {
                 DownloadState.Done -> MenuItem(Icons.Rounded.DeleteOutline, "Remove download", size(row?.fileSize ?: 0)) { act { ui.app.scope.launch { ui.app.downloads.remove(t.id) } } }
                 DownloadState.Queued -> MenuItem(Icons.Rounded.Close, "Cancel download") { act { ui.app.scope.launch { ui.app.downloads.remove(t.id) } } }
                 else -> MenuItem(Icons.Rounded.Download, "Download") { act { ui.download(listOf(t)) } }
@@ -391,7 +399,7 @@ fun TrackMenu(target: MenuTarget, onDismiss: () -> Unit) {
                 }
                 MenuItem(Icons.Rounded.GraphicEq, "Equalizer") { act { equaliser(context, ui) } }
             }
-            MenuItem(Icons.Rounded.Share, "Share") { act { ui.share(context, t.title, t.shareUrl) } }
+            if (!t.isOwn) MenuItem(Icons.Rounded.Share, "Share") { act { ui.share(context, t.title, t.shareUrl) } }
         }
     }
 }

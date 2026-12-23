@@ -6,3 +6,5 @@ local.properties
 keystore.properties
 .kotlin/
 *.apk
+# Songs built into your own copy of the app. Never committed: this repository is public.
+app/src/main/assets/starter/

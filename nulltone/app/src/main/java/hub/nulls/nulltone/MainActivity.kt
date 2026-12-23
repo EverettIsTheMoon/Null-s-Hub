@@ -35,6 +35,13 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(i: Intent) {
         if (i.getBooleanExtra(OPEN_PLAYER, false)) ui.openPlayer++
+        if (i.type?.startsWith("audio/") == true) {
+            // Only what another app handed over; never a path inside our own storage.
+            val files = (if (i.action == Intent.ACTION_SEND_MULTIPLE) androidx.core.content.IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, android.net.Uri::class.java) else listOfNotNull(androidx.core.content.IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, android.net.Uri::class.java)))
+                .orEmpty().filter { it.scheme == "content" }
+            if (files.isNotEmpty()) ui.importSongs(files)
+            return
+        }
         val text = when (i.action) { Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT); Intent.ACTION_VIEW -> i.dataString; else -> null } ?: return
         // Wait for navigation to exist when the link is what launched the app.
         window.decorView.post { if (!ui.openLink(text)) ui.player.say("That link isn't something Nulltone can open") }

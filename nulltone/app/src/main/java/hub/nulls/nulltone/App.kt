@@ -16,6 +16,7 @@ import hub.nulls.nulltone.data.Db
 import hub.nulls.nulltone.data.Downloads
 import hub.nulls.nulltone.data.Likes
 import hub.nulls.nulltone.data.LyricsRepo
+import hub.nulls.nulltone.data.Own
 import hub.nulls.nulltone.data.Session
 import hub.nulls.nulltone.data.Settings
 import hub.nulls.nulltone.data.Streams
@@ -40,8 +41,9 @@ class App : Application(), SingletonImageLoader.Factory {
     val session by lazy { Session(this) }
     val catalog by lazy { Catalog(http, session) }
     val likes by lazy { Likes(this) }
+    val own by lazy { Own(this) }
     val streams by lazy { Streams(http) }
-    val lyrics by lazy { LyricsRepo(db, LyricsClient(http, catalog::plainLyrics), settings) }
+    val lyrics by lazy { LyricsRepo(db, LyricsClient(http, catalog::plainLyrics), settings, own::lyrics) }
     val downloads by lazy { Downloads(this) }
     val audio by lazy { AudioStore(this) }
     val player by lazy { Player(this) }

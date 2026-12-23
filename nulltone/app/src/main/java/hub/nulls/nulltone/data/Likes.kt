@@ -13,7 +13,7 @@ class Likes(private val app: App) {
 
     suspend fun set(t: Track, liked: Boolean) {
         app.db.like(t, liked)
-        if (syncing) app.scope.launch { try { app.catalog.rate(t.id, liked) } catch (e: IOException) { app.player.say("Saved here, but not on YouTube Music. ${e.message}") } }
+        if (syncing && !t.isOwn) app.scope.launch { try { app.catalog.rate(t.id, liked) } catch (e: IOException) { app.player.say("Saved here, but not on YouTube Music. ${e.message}") } }
     }
 
     /** Brings over likes from the account. Never removes any, and never uploads ones made before signing in. */

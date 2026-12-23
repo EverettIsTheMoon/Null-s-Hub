@@ -21,6 +21,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import hub.nulls.nulltone.data.NetworkRefused
+import hub.nulls.nulltone.data.isOwn
 import hub.nulls.nulltone.MainActivity
 import hub.nulls.nulltone.app
 import kotlinx.coroutines.CoroutineScope
@@ -98,7 +99,7 @@ class PlaybackService : MediaSessionService() {
     private fun extendQueue() {
         if (!app.settings.now.autoRadio || player.repeatMode != M3Player.REPEAT_MODE_OFF || radioJob?.isActive == true) return
         if (player.mediaItemCount == 0 || player.mediaItemCount - player.currentMediaItemIndex > 2 || !app.online()) return
-        val seed = player.getMediaItemAt(player.mediaItemCount - 1).mediaId
+        val seed = (player.mediaItemCount - 1 downTo 0).map { player.getMediaItemAt(it).mediaId }.firstOrNull { !isOwn(it) } ?: return
         radioJob = scope.launch {
             val more = runCatching { app.catalog.radio(seed) }.getOrNull() ?: return@launch
             val have = (0 until player.mediaItemCount).mapTo(HashSet()) { player.getMediaItemAt(it).mediaId }

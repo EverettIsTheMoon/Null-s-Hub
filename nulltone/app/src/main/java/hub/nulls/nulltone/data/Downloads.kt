@@ -40,7 +40,7 @@ class Downloads(private val app: App) {
     val progress = live.asStateFlow()
     val folder: File get() = File(app.filesDir, "songs").apply { mkdirs() }
 
-    suspend fun add(tracks: List<Track>) { app.db.queueDownloads(tracks); start() }
+    suspend fun add(tracks: List<Track>) { app.db.queueDownloads(tracks.filter { !app.own.onPhone(it.id) }.ifEmpty { return }); start() }
     suspend fun retry() { app.db.retryFailed(); start() }
 
     suspend fun remove(id: String) {
@@ -59,7 +59,8 @@ class Downloads(private val app: App) {
     suspend fun fetch(t: Track) = withContext(Dispatchers.IO) {
         val part = File(folder, "${t.id}.part")
         try {
-            var source = app.streams.resolve(t.id, app.settings.now.downloadQuality)
+            fun link(itag: Int? = null) = if (t.isOwn) AudioSource(app.own.source(t.id).audio, 0, 0, "", Long.MAX_VALUE) else app.streams.resolve(t.id, app.settings.now.downloadQuality, itag)
+            var source = link()
             // A half-finished file from an earlier session may be in another format, so begin again.
             part.delete()
             var total = -1L; var renewals = 0
@@ -69,26 +70,30 @@ class Downloads(private val app: App) {
                     val from = out.length()
                     val req = Request.Builder().url(source.url).header("User-Agent", WEB_AGENT).header("Range", "bytes=$from-${from + CHUNK - 1}").build()
                     val code = app.http.newCall(req).execute().use { r ->
-                        if (r.code == 206) {
-                            total = r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: throw IOException("Unexpected reply")
-                            val buffer = ByteArray(64 * 1024); val body = r.body.byteStream(); out.seek(from)
+                        // Simple web servers ignore the range and send the whole file.
+                        val whole = r.code == 200 && t.isOwn
+                        if (whole) out.setLength(0)
+                        if (r.code == 206 || whole) {
+                            total = if (whole) r.body.contentLength() else r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: throw IOException("Unexpected reply")
+                            val buffer = ByteArray(64 * 1024); val body = r.body.byteStream(); out.seek(if (whole) 0 else from)
                             while (true) {
                                 val n = body.read(buffer); if (n < 0) break
                                 out.write(buffer, 0, n)
-                                live.update { it + (t.id to out.length().toFloat() / total) }
+                                live.update { it + (t.id to out.length().toFloat() / total.coerceAtLeast(1)) }
                             }
+                            if (whole && total < 0) total = out.length()
                         }
-                        r.code
+                        if (whole) 206 else r.code
                     }
                     if (code == 206) { if (out.length() == from) throw IOException("The connection stalled"); renewals = 0; continue }
-                    if (renewals == 4) throw IOException("YouTube refused the download ($code)")
+                    if (renewals == 4) throw IOException("The server refused the download ($code)")
                     renewals++; app.streams.forget(t.id)
                     val itag = source.itag
-                    source = app.streams.resolve(t.id, app.settings.now.downloadQuality, itag)
+                    source = link(itag)
                     if (source.itag != itag) { out.setLength(0); total = -1 }
                 }
             }
-            if (app.settings.now.downloadQuality == Quality.Kbps320) {
+            if (app.settings.now.downloadQuality == Quality.Kbps320 && !t.isOwn) {
                 val better = File(folder, "${t.id}.320")
                 try { Convert.to320(part, better); if (!better.renameTo(part)) throw IOException("Couldn't save the file")
                 } catch (e: IOException) { android.util.Log.w("Nulltone", "Conversion failed", e); app.player.say("${t.title} is saved in its original quality. This phone couldn't convert it.") } finally { better.delete() }

@@ -69,7 +69,7 @@ class UiState : ViewModel() {
 
     var likedIds by mutableStateOf(emptySet<String>()); private set
     private var downloaded by mutableStateOf(emptySet<String>())
-    fun isDownloaded(id: String) = id in downloaded
+    fun isDownloaded(id: String) = id in downloaded || app.own.onPhone(id)
     fun isCurrent(t: Track) = player.current?.id == t.id
 
     var lyrics by mutableStateOf<Load<LyricsRepo.Loaded>>(Load.Busy); private set
@@ -92,7 +92,7 @@ class UiState : ViewModel() {
 
     init {
         player.connect(); accountChanged()
-        app.scope.launch { app.downloads.fillLyrics() }
+        app.scope.launch { app.own.start(); app.downloads.fillLyrics() }
         viewModelScope.launch { app.session.expired.collectLatest { if (it) { library = null; player.say("Your Google sign-in has ended. Sign in again from Settings.") } } }
         viewModelScope.launch { app.db.likedIds().collectLatest { likedIds = it.toSet() } }
         viewModelScope.launch {
@@ -109,6 +109,14 @@ class UiState : ViewModel() {
         if (t == null) return
         lyricsJob = viewModelScope.launch {
             lyrics = try { Load.Ready(app.lyrics.load(t)) } catch (e: CancellationException) { throw e } catch (e: Exception) { Load.Failed(explain(e)) }
+        }
+    }
+
+    fun importSongs(uris: List<android.net.Uri>) {
+        player.say("Adding your music")
+        app.scope.launch {
+            val added = try { app.own.import(uris) } catch (e: java.io.IOException) { player.say("Couldn't add that. ${e.message}"); return@launch }
+            player.say(when (added.size) { 0 -> "Nothing there that Nulltone can play"; 1 -> "Added ${added[0].title}"; else -> "Added ${added.size} songs" })
         }
     }
 

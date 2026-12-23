@@ -10,6 +10,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -18,6 +19,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import hub.nulls.nulltone.App
 import hub.nulls.nulltone.data.DownloadState
 import hub.nulls.nulltone.data.WEB_AGENT
+import hub.nulls.nulltone.data.isOwn
 import kotlinx.coroutines.runBlocking
 import java.io.File
 
@@ -41,7 +43,10 @@ class AudioStore(private val app: App) {
         val cached = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(network)
             .setCacheKeyFactory { it.uri.lastPathSegment!! }
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-        DataSource.Factory { Switch(cached) }
+        // Ordinary web servers don't need the piecewise treatment, and may not understand it.
+        val plain = ResolvingDataSource.Factory(http) { it.withUri(Uri.parse(app.own.source(it.uri.lastPathSegment!!).audio)) }
+        val own = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(plain).setCacheKeyFactory { it.uri.lastPathSegment!! }.setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        DataSource.Factory { Switch(cached, own) }
     }
 
     /** Called for every piece, so a link that expires halfway through a song is renewed without a break. */
@@ -71,14 +76,15 @@ class AudioStore(private val app: App) {
     fun clearCache() { cache.keys.toList().forEach { cache.removeResource(it) }; formats.edit { clear() } }
 
     /** Picks disk or cache at open time, since a download may finish or be removed at any moment. */
-    private inner class Switch(private val cached: CacheDataSource.Factory) : DataSource {
+    private inner class Switch(private val cached: CacheDataSource.Factory, private val own: CacheDataSource.Factory) : DataSource {
         private var active: DataSource? = null
         private val listeners = mutableListOf<TransferListener>()
         override fun addTransferListener(l: TransferListener) { listeners += l }
         override fun open(spec: DataSpec): Long {
             val id = spec.uri.lastPathSegment!!
             val file = runBlocking { app.db.row(id) }?.takeIf { it.download == DownloadState.Done }?.file?.let(::File)?.takeIf { it.exists() }
-            val source: DataSource = if (file != null) FileDataSource() else cached.createDataSource()
+                ?: if (isOwn(id)) app.own.source(id).takeIf { it.onPhone }?.let(app.own::file) else null
+            val source: DataSource = if (file != null) FileDataSource() else (if (isOwn(id)) own else cached).createDataSource()
             listeners.forEach(source::addTransferListener)
             active = source
             return source.open(if (file != null) spec.withUri(Uri.fromFile(file)) else spec)

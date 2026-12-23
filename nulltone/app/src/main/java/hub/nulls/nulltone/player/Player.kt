@@ -16,6 +16,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import hub.nulls.nulltone.App
 import hub.nulls.nulltone.data.Track
+import hub.nulls.nulltone.data.isOwn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -112,6 +113,8 @@ class Player(private val app: App) {
 
     /** Plays one song now and builds a mix from it behind it. */
     fun playWithRadio(track: Track) {
+        // YouTube can't build a mix from a song it doesn't know, so follow it with the rest of where it came from.
+        if (track.isOwn) return play(listOf(track) + app.own.providerOf(track.id)?.songs.orEmpty().map { it.track }.filter { it.id != track.id })
         play(listOf(track))
         app.scope.launch {
             val mix = try { app.catalog.radio(track.id) } catch (e: java.io.IOException) { return@launch }

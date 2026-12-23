@@ -45,6 +45,7 @@ fun HomeScreen() {
     val ui = LocalUi.current; val db = ui.app.db
     val recent by remember { db.recent(12) }.collectAsStateWithLifecycle(emptyList())
     val most by remember { db.mostPlayed(12) }.collectAsStateWithLifecycle(emptyList())
+    val mine by ui.app.own.providers.collectAsStateWithLifecycle()
     val who = ui.app.session.account.collectAsStateWithLifecycle().value?.let { it.handle + it.name + it.channel }.orEmpty()
     val feed = viewModel(key = "home$who") { Loader { ui.app.catalog.home() } }
     val explore = viewModel(key = "explore") { Loader { ui.app.catalog.explore() } }
@@ -56,6 +57,7 @@ fun HomeScreen() {
             }
         }
         if (recent.isNotEmpty()) item(key = "recent") { Recent(recent.take(6).map { it.toTrack() }) }
+        items(mine, key = { "own${it.id}" }) { p -> ShelfRow(Shelf(p.name, p.songs.take(12).map { SongEntry(it.track) }, if (p.songs.size > 12) p.pageId else null)) }
         if (most.size >= 4) item(key = "most") { ShelfRow(Shelf("On repeat", most.map { SongEntry(it.toTrack()) })) }
         shelves(feed.state, ghosts = 2)
         when (val s = feed.state) { is Load.Failed -> item { Message(Icons.Rounded.CloudOff, "Can't reach YouTube Music", s.reason, action = "Try again") { feed.reload(); explore.reload() } }; else -> Unit }
@@ -96,7 +98,7 @@ private fun Recent(tracks: List<Track>) {
 @Composable
 fun ShelfRow(shelf: Shelf) {
     val ui = LocalUi.current
-    val more = shelf.moreId?.let { id -> { if (id.startsWith("VL")) ui.navigate("collection/$id") else ui.navigate("grid/$id?params=${Uri(shelf.moreParams)}&title=${Uri(shelf.title)}") } }
+    val more = shelf.moreId?.let { id -> { if (id.startsWith("VL") || isOwn(id)) ui.navigate("collection/$id") else ui.navigate("grid/$id?params=${Uri(shelf.moreParams)}&title=${Uri(shelf.title)}") } }
     Column {
         SectionTitle(shelf.title, action = if (more != null) "See all" else null) { more?.invoke() }
         val songs = shelf.entries.all { it is SongEntry }
@@ -133,7 +135,7 @@ fun GridScreen(id: String, params: String?, title: String, onBack: () -> Unit) {
 // --- Search --------------------------------------------------------------------------------
 
 class SearchState : androidx.lifecycle.ViewModel() {
-    private val catalog = hub.nulls.nulltone.App.instance.catalog; private val db = hub.nulls.nulltone.App.instance.db
+    private val catalog = hub.nulls.nulltone.App.instance.catalog; private val own = hub.nulls.nulltone.App.instance.own; private val db = hub.nulls.nulltone.App.instance.db
     var text by mutableStateOf(TextFieldValue()); var submitted by mutableStateOf(""); private set
     var filter by mutableStateOf(SearchFilter.All); private set
     var suggestions by mutableStateOf(emptyList<String>()); private set
@@ -155,7 +157,7 @@ class SearchState : androidx.lifecycle.ViewModel() {
         searching?.cancel()
         searching = scope.launch {
             db.putSearch(SearchRow(query, System.currentTimeMillis()))
-            results = try { Load.Ready(catalog.search(query, f)) } catch (e: CancellationException) { throw e } catch (e: Exception) { Load.Failed(explain(e)) }
+            results = try { val mine = own.search(query, f); val page = try { catalog.search(query, f) } catch (e: IOException) { if (mine.isEmpty()) throw e else SearchPage(emptyList(), null) }; Load.Ready(page.copy(entries = mine + page.entries)) } catch (e: CancellationException) { throw e } catch (e: Exception) { Load.Failed(explain(e)) }
         }
     }
     fun more() {
