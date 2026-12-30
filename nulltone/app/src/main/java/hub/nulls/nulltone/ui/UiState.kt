@@ -112,6 +112,10 @@ class UiState : ViewModel() {
         }
     }
 
+    /** Only fetched when someone opens them. */
+    var talk by mutableStateOf<Talk?>(null); private set
+    fun loadComments(t: Track) { if (talk?.track?.id != t.id) talk = Talk(viewModelScope, t) }
+
     fun importSongs(uris: List<android.net.Uri>) {
         player.say("Adding your music")
         app.scope.launch {

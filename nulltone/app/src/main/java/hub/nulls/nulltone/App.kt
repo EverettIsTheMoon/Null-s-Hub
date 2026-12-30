@@ -12,6 +12,7 @@ import coil3.disk.DiskCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import hub.nulls.nulltone.data.Catalog
+import hub.nulls.nulltone.data.Comments
 import hub.nulls.nulltone.data.Db
 import hub.nulls.nulltone.data.Downloads
 import hub.nulls.nulltone.data.Likes
@@ -40,6 +41,8 @@ class App : Application(), SingletonImageLoader.Factory {
     val db by lazy { Db.open(this).library() }
     val session by lazy { Session(this) }
     val catalog by lazy { Catalog(http, session) }
+    /** Tests put their own here. */
+    var comments: Comments? = null; get() = field ?: Comments(http) { catalog.officialVideo(it) }.also { field = it }
     val likes by lazy { Likes(this) }
     val own by lazy { Own(this) }
     val streams by lazy { Streams(http) }

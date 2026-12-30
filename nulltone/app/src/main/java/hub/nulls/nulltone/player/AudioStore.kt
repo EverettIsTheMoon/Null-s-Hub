@@ -61,7 +61,7 @@ class AudioStore(private val app: App) {
 
     /** Songs as always; a song shown with its video is that video's sound plus a picture. The picture is only ever streamed, never kept. */
     val sources: MediaSource.Factory = object : MediaSource.Factory {
-        private val songs = DefaultMediaSourceFactory(factory)
+        private val songs = DefaultMediaSourceFactory(factory, Gapless.extractors)
         private val pictures = ProgressiveMediaSource.Factory({
             PiecewiseSource(OkHttpDataSource.Factory(app.http).setUserAgent(WEB_AGENT).createDataSource()) { Uri.parse(app.streams.video(it.uri.lastPathSegment!!, if (app.onMeteredNetwork()) 480 else 720).url) }
         })

@@ -73,7 +73,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-enum class Pane { Art, Lyrics, Queue }
+enum class Pane { Art, Lyrics, Queue, Comments }
 val MiniHeight = 64.dp
 val NavHeight = 64.dp
 /** Glass bars float clear of the bottom edge. */
@@ -189,7 +189,7 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, prefs: hub.nulls
                         LikeButton(track, tint)
                     }
                     Box(Modifier.weight(1f)) {
-                        if (pane == Pane.Queue) QueueView(tint) else
+                        if (pane == Pane.Queue) QueueView(tint) else if (pane == Pane.Comments) CommentsView(track, tint, Modifier.fillMaxSize()) else
                             LyricsView(ui.lyrics, { player.positionMs }, player.playing, tint, player::seekTo, { ui.loadLyrics(track, true) }, onLyricsOptions, onSync, Modifier.fillMaxSize())
                     }
                 }
@@ -204,9 +204,10 @@ fun PlayerSheet(open: Animatable<Float, *>, darkTheme: Boolean, prefs: hub.nulls
                     }
                     SeekBar({ player.positionMs }, player.playing, player.durationMs, lyrics, offset, tint, player::seekTo, Modifier.padding(horizontal = 24.dp))
                     Transport(tint, Modifier.padding(top = 6.dp))
-                    Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         PaneTab("Lyrics", Icons.Rounded.Lyrics, pane == Pane.Lyrics, tint, Modifier.weight(1f)) { pane = if (pane == Pane.Lyrics) Pane.Art else Pane.Lyrics }
                         PaneTab("Up next", Icons.AutoMirrored.Rounded.QueueMusic, pane == Pane.Queue, tint, Modifier.weight(1f)) { pane = if (pane == Pane.Queue) Pane.Art else Pane.Queue }
+                        PaneTab("Comments", Icons.Rounded.ChatBubbleOutline, pane == Pane.Comments, tint, Modifier.weight(1f)) { pane = if (pane == Pane.Comments) Pane.Art else Pane.Comments }
                     }
                 }
             } }
@@ -381,7 +382,7 @@ private fun PaneTab(label: String, icon: ImageVector, on: Boolean, tint: Tint, m
     val source = remember { MutableInteractionSource() }
     val pane = LocalGlass.current
     Row(modifier.press(source).height(44.dp).then(if (pane != null) Modifier.glass(pane, CircleShape, if (on) fill.copy(alpha = .88f) else fill.copy(alpha = fill.alpha * .7f), overPage = false) else Modifier.clip(CircleShape).background(fill)).clickable(source, null, onClick = onClick).semantics { this.contentDescription = if (on) "Hide $label" else "Show $label" }, Arrangement.Center, Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(20.dp), tint = ink); Text(label, Modifier.padding(start = 8.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge, color = ink)
+        Icon(icon, null, Modifier.size(18.dp), tint = ink); Text(label, Modifier.padding(start = 6.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1, softWrap = false)
     }
 }
 

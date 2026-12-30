@@ -92,6 +92,30 @@ class ScreensTest {
         tap("Audio"); pass(500); assertNull(fake.currentMediaItem!!.clip); assertNull(fake.output); assertEquals("Balboa", app.player.current?.title)
     }
 
+    @Test fun showsWhatPeopleSaid() = mockwebserver3.MockWebServer().use { server ->
+        fun go(t: String) = """{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$t"}}}}"""
+        fun said(n: String, text: String, replies: String = "") = """{"commentEntityPayload":{"key":"k$n","properties":{"commentId":"$n","content":{"content":"$text"},"publishedTime":"1 year ago"},"author":{"displayName":"@someone$n"},"toolbar":{"likeCountNotliked":"12","replyCount":"$replies"}}}"""
+        fun page(items: List<Pair<String, String>>, extra: String = "") = """{"continuationItems":[$extra${items.joinToString(",") { (n, _) -> """{"commentThreadRenderer":{"commentViewModel":{"commentKey":"k$n"}${if (n == "1") ""","replies":{"x":${go("REPLIES")}}""" else ""}}}""" }}${if (extra.isNotEmpty()) "," + go("MORE") else ""}],"words":[${items.joinToString(",") { (n, t) -> said(n, t, if (n == "1") "1" else "") }}]}"""
+        val header = """{"commentsHeaderRenderer":{"countText":{"runs":[{"text":"37"}]},"subMenuItems":[{"continuationCommand":{"token":"TOP"}},{"continuationCommand":{"token":"NEW"}}]}},"""
+        var broken = true
+        server.dispatcher = object : mockwebserver3.Dispatcher() { override fun dispatch(request: mockwebserver3.RecordedRequest): mockwebserver3.MockResponse { val b = request.body!!.utf8()
+            return if (broken) mockwebserver3.MockResponse(500) else mockwebserver3.MockResponse.Builder().body(when {
+                "NCd9arfglBk" in b -> """{"contents":[]}"""
+                "REPLIES" in b -> """{"continuationItems":[{"commentViewModel":{"commentKey":"kr"}}],"words":[${said("r", "A reply to it")}]}"""
+                "MORE" in b -> page(listOf("7" to "From the next page"))
+                "NEW" in b -> page(listOf("9" to "Just now"), header)
+                "\"videoId\"" in b -> """{"itemSectionRenderer":{"sectionIdentifier":"comment-item-section","contents":[${go("FIRST")}]}}"""
+                else -> page(listOf("1" to "First of all", "2" to "And another"), header)
+            }).build() } }
+        server.start(); app.comments = Comments(okhttp3.OkHttpClient(), "http://127.0.0.1:${server.port}")
+        play(); ui.onAllNodesWithText("Balboa")[0].performClick(); pass(1500); assertEquals("nothing is fetched until asked for", 0, server.requestCount)
+        tap("Show Comments"); until("the trouble") { shown("Couldn't get comments") }; broken = false; tap("Try again")
+        until("the first page") { shown("First of all") }; assertTrue("count", shown("37 comments")); assertTrue("likes", shown("12")); until("the next page by itself") { shown("From the next page") }; shot("comments")
+        tap("1 reply"); until("the reply") { shown("A reply to it") }; tap("Hide replies"); assertFalse(shown("A reply to it"))
+        tap("Newest"); until("the newest") { shown("Just now") }; assertFalse(shown("First of all"))
+        tap("Next"); until("none allowed") { shown("Comments are off") }; tap("Hide Comments"); assertFalse(shown("Comments are off")); app.comments = null
+    }
+
     @Test fun draggingTheSeekBarShowsTheWords() {
         play(); ui.onAllNodesWithText("Balboa")[0].performClick(); pass(1500)
         ui.onNodeWithContentDescription("Position").performTouchInput { down(centerLeft); moveTo(percentOffset(.2f, .5f)); moveTo(percentOffset(.4f, .5f)) }

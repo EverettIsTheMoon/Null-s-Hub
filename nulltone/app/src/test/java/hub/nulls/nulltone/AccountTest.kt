@@ -93,6 +93,19 @@ class AccountTest {
         session.end(); serve({ _, _, _ -> fail("asked while signed out"); ok("{}") }) { c -> try { c.videoFor(song); fail() } catch (_: SignedOut) {} }
     }
 
+    private fun listed(id: String, title: String, type: String, time: String = "3:00") = """{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"$id"},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"$title","navigationEndpoint":{"watchEndpoint":{"videoId":"$id","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_$type"}}}}}]}}}],"fixedColumns":[{"musicResponsiveListItemFixedColumnRenderer":{"text":{"runs":[{"text":"$time"}]}}}]}}"""
+    private fun album(vararg rows: String) = """{"contents":[{"musicResponsiveHeaderRenderer":{"title":{"runs":[{"text":"Album"}]}}},{"musicShelfRenderer":{"contents":[${rows.joinToString(",")}]}}],"microformat":{"microformatDataRenderer":{"urlCanonical":"https://music.youtube.com/playlist?list=OLAK5uy_x"}}}"""
+    @Test fun albumsPlayTheRecordingAndNotTheVideo() {
+        var list: () -> MockResponse = { ok("""{"musicPlaylistShelfRenderer":{"contents":[${listed("songAAAAAAA", "Intro", "ATV")},${listed("songBBBBBBB", "Hit", "ATV", "2:46")},${listed("songCCCCCCC", "Intro", "ATV")},${listed("vidDDDDDDDD", "Only a video", "OMV")}]}}""") }
+        var page = album(listed("songAAAAAAA", "Intro", "ATV"), listed("vidBBBBBBBB", "Hit", "OMV", "4:20"), listed("vidCCCCCCCC", "Intro", "OMV"), listed("vidDDDDDDDD", "Only a video", "OMV"))
+        serve({ _, body, _ -> if ("VLOLAK5uy_x" in body) list() else ok(page) }) { c ->
+            val t = c.collection("MPREabc").tracks
+            assertEquals(listOf("songAAAAAAA", "songBBBBBBB", "songCCCCCCC", "vidDDDDDDDD"), t.map { it.id }); assertEquals("the recording's length", 166, t[1].durationSec); assertEquals("Album", t[1].album)
+            list = { MockResponse(500) }; assertEquals("still opens", listOf("songAAAAAAA", "vidBBBBBBBB", "vidCCCCCCCC", "vidDDDDDDDD"), c.collection("MPREabc").tracks.map { it.id })
+            page = album(listed("songAAAAAAA", "Intro", "ATV")); seen.clear(); assertEquals(1, c.collection("MPREabc").tracks.size); assertEquals("nothing to replace, so nothing more to load", 1, seen.size)
+        }
+    }
+
     @Test fun signingOutForgetsEverything() { session.begin(me); session.likesImported = true; session.end(); assertNull(jar.all); assertNull(Session(App.instance, jar).account.value); assertFalse(session.likesImported) }
 
     @Test fun everyColourStaysReadable() {

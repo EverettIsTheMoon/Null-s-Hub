@@ -58,11 +58,11 @@ fun LyricsView(state: Load<LyricsRepo.Loaded>, position: () -> Long, playing: Bo
             val a = pulse()
             listOf(.7f, .9f, .5f, .8f, .6f).forEach { Box(Modifier.fillMaxWidth(it).height(22.dp).graphicsLayer { alpha = a.value }.background(tint.faint, CircleShape)) }
         }
-        is Load.Failed -> LyricsNote("Couldn't get lyrics", state.reason, tint, modifier, "Try again" to onRetry)
+        is Load.Failed -> PaneNote("Couldn't get lyrics", state.reason, tint, modifier, "Try again" to onRetry)
         is Load.Ready -> {
             val l = state.value.lyrics
             when {
-                l == null -> LyricsNote("No lyrics yet", "None of your sources have this song. You can search by hand, or type them in and sync them yourself.", tint, modifier, "Search" to onFind, "Write them" to onSync)
+                l == null -> PaneNote("No lyrics yet", "None of your sources have this song. You can search by hand, or type them in and sync them yourself.", tint, modifier, "Search" to onFind, "Write them" to onSync)
                 l.synced -> SyncedLyrics(l.lines, { l.indexAt(it) }, l::endOf, { position() + state.value.offsetMs }, playing, tint, l.source, modifier) { onSeek(it - state.value.offsetMs) }
                 else -> LazyColumn(modifier.fadeEdges(), contentPadding = PaddingValues(24.dp, 28.dp, 24.dp, 80.dp)) {
                     item {
@@ -80,7 +80,7 @@ fun LyricsView(state: Load<LyricsRepo.Loaded>, position: () -> Long, playing: Bo
 }
 
 @Composable
-private fun LyricsNote(title: String, body: String, tint: Tint, modifier: Modifier, vararg actions: Pair<String, () -> Unit>) {
+fun PaneNote(title: String, body: String, tint: Tint, modifier: Modifier, vararg actions: Pair<String, () -> Unit>) {
     Column(modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.Center) {
         Text(title, style = LyricStyle, color = tint.ink)
         Text(body, style = MaterialTheme.typography.bodyLarge, color = tint.soft, modifier = Modifier.padding(top = 10.dp, bottom = 20.dp))
@@ -95,7 +95,7 @@ private fun LyricsNote(title: String, body: String, tint: Tint, modifier: Modifi
 @Composable
 private fun Source(name: String, tint: Tint) = Text("Lyrics: $name", style = MaterialTheme.typography.labelMedium, color = tint.soft, modifier = Modifier.padding(top = 32.dp))
 
-private fun Modifier.fadeEdges() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+fun Modifier.fadeEdges() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
     drawRect(Brush.verticalGradient(0f to Color.Transparent, .07f to Color.Black, .84f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
 }

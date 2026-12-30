@@ -19,8 +19,8 @@ android {
         applicationId = "hub.nulls.nulltone"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.5.1"
+        versionCode = 8
+        versionName = "1.6"
     }
     signingConfigs {
         if (signing.isNotEmpty()) create("release") {

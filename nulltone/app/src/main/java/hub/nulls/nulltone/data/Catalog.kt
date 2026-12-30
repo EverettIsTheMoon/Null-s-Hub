@@ -148,7 +148,9 @@ class Catalog(private val http: OkHttpClient, private val session: Session? = nu
         val by = head["straplineTextOne"].runs.filter { it.text.isNotBlank() && it.text != " • " }
         val albumArtists = by.filter { it.browseId != null || by.size == 1 }.map { ArtistRef(it.text, it.browseId) }
         val shelf = root.find("musicPlaylistShelfRenderer") ?: root.find("musicShelfRenderer")
-        val tracks = shelf["contents"].list.mapNotNull { (row(it["musicResponsiveListItemRenderer"]) as? SongEntry)?.track }
+        val rows = shelf["contents"].list.map { it["musicResponsiveListItemRenderer"] }
+        val listed = rows.mapNotNull { (row(it) as? SongEntry)?.track }
+        val tracks = (if (isAlbum && rows.any { r -> r.find("musicVideoType").str.let { it != null && it != SONG } }) recordings(root, listed) else listed)
             .map { t ->
                 if (!isAlbum) t else t.copy(album = title, albumId = id, art = art ?: t.art, artists = t.artists.ifEmpty { albumArtists })
             }
@@ -159,6 +161,22 @@ class Catalog(private val http: OkHttpClient, private val session: Session? = nu
             details = listOf(head["subtitle"].text, head["secondSubtitle"].text).filter { it.isNotBlank() }.joinToString(" • "),
             art = art, tracks = tracks, continuation = if (isAlbum) null else token(shelf),
         )
+    }
+
+    /**
+     * Album pages point at the music video for any song that has one. The album's own playlist holds
+     * the recordings that are really on the album, so this puts those in place of the videos.
+     */
+    private suspend fun recordings(page: JsonElement, listed: List<Track>): List<Track> {
+        val list = page.at("microformat", "microformatDataRenderer", "urlCanonical").str?.substringAfter("list=", "")?.substringBefore('&')?.ifEmpty { null }
+            ?: page.find("musicPlayButtonRenderer").findAll("playlistId").firstNotNullOfOrNull { it.str?.takeIf { id -> id.startsWith("OLAK") } } ?: return listed
+        val real = try { browse("VL$list").find("musicPlaylistShelfRenderer")["contents"].list.map { it["musicResponsiveListItemRenderer"] } } catch (_: IOException) { return listed }
+            .filter { it.find("musicVideoType").str == SONG }.mapNotNull { (row(it) as? SongEntry)?.track }.toMutableList()
+        return listed.map { t ->
+            // Both lists are in album order, so the first of a repeated title is the right one.
+            val i = real.indexOfFirst { it.title.equals(t.title, ignoreCase = true) }
+            if (i < 0) t else real.removeAt(i).let { t.copy(id = it.id, durationSec = if (it.durationSec > 0) it.durationSec else t.durationSec) }
+        }
     }
 
     suspend fun collectionMore(token: String): Pair<List<Track>, String?> {
@@ -221,8 +239,13 @@ class Catalog(private val http: OkHttpClient, private val session: Session? = nu
         }
         val self = root.findAll("playlistPanelVideoRenderer").firstOrNull { it["videoId"].str == t.id }
         if (self.find("musicVideoType").str.let { it != null && it != SONG }) return t.id // Already a video.
-        // Not every pair is listed, so look for an official video by the same artist.
-        val found = call("search") { put("query", "${t.artistLine} ${t.title}"); put("params", SearchFilter.Videos.params) }
+        return officialVideo(t, asListener = true) // Not every pair is listed.
+    }
+
+    /** An official video by the same artist with the same name. Without [asListener] the account isn't used, so nothing lands in its search history. */
+    suspend fun officialVideo(t: Track, asListener: Boolean = false): String? {
+        val ask: JsonObjectBuilder.() -> Unit = { put("query", "${t.artistLine} ${t.title}"); put("params", SearchFilter.Videos.params) }
+        val found = if (asListener) call("search", body = ask) else send("search", null, body = ask)
         return found.findAll("musicResponsiveListItemRenderer").firstNotNullOfOrNull { e ->
             val v = (row(e) as? SongEntry)?.track ?: return@firstNotNullOfOrNull null
             v.id.takeIf { e.find("musicVideoType").str == OFFICIAL && sameSong(t, v) }

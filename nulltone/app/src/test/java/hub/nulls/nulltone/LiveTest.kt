@@ -46,6 +46,21 @@ class LiveTest {
         assertEquals("Balboa", catalog.track("UE1Vl6IY5qQ")!!.title)
     }
 
+    @Test fun albumsHoldTheRecordings() = runBlocking {
+        val t = catalog.collection("MPREb_RfjCV47rBM6").tracks; assertTrue(t.isNotEmpty())
+        val hits = catalog.search("limp bizkit significant other", SearchFilter.Albums).entries.first() as AlbumEntry
+        val album = catalog.collection(hits.id); val again = catalog.collection(hits.id).tracks.map { it.id }; println("${album.title} ${album.tracks.map { it.title to it.id }}")
+        assertEquals("steady", again, album.tracks.map { it.id }); assertFalse("Break Stuff isn't its video", "ZpUYjpKg9KY" in again)
+        assertEquals("every one is a recording", emptyList<String>(), album.tracks.filter { catalog.officialVideo(it) == it.id }.map { it.title })
+    }
+
+    @Test fun comments() = runBlocking {
+        val c = Comments(http) { catalog.officialVideo(it) }; val song = Track("BMbDh19y3q4", "Blinding Lights", listOf(ArtistRef("The Weeknd")))
+        val (page, video) = c.about(song)!!; println("${page.count} video=$video ${page.comments.size}"); assertTrue(video); assertTrue(page.comments.size > 5 && page.count.isNotBlank())
+        assertTrue(c.more(page.next!!).comments.isNotEmpty()); assertTrue(c.more(page.newest!!).comments.isNotEmpty()); assertTrue(c.more(page.comments.first { it.repliesToken != null }.repliesToken!!).comments.isNotEmpty())
+        assertFalse(c.of(song.id)!!.comments.isEmpty())
+    }
+
     @Test fun longPlaylistsLoadCompletely() = runBlocking {
         val p = catalog.collection("PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"); val all = catalog.allTracks(p)
         println("${p.title} | ${p.byline} | ${p.details} first=${p.tracks.size} all=${all.size}"); assertTrue(all.size > p.tracks.size || p.continuation == null)
