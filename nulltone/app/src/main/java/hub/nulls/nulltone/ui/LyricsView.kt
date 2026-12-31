@@ -3,6 +3,7 @@ package hub.nulls.nulltone.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -131,7 +132,7 @@ private fun SyncedLyrics(
             itemsIndexed(lines) { i, line ->
                 val active = i == current
                 val near by animateFloatAsState(if (active) 1f else 0f, spring(dampingRatio = .75f, stiffness = 260f), label = "line")
-                if (line.text.isBlank()) Interlude(active, { ((clock - line.startMs).toFloat() / (endOf(i) - line.startMs)).coerceIn(0f, 1f) }, long = endOf(i) - line.startMs > 3500 && i < lines.lastIndex, tint)
+                if (line.text.isBlank()) Interlude(active, i < current, { ((clock - line.startMs).toFloat() / (endOf(i) - line.startMs)).coerceIn(0f, 1f) }, long = endOf(i) - line.startMs > 3500 && i < lines.lastIndex, tint)
                 else {
                     val press = remember { MutableInteractionSource() }
                     Box(
@@ -162,12 +163,13 @@ private fun SyncedLyrics(
     }
 }
 
-/** Three dots that fill as an instrumental stretch runs out, so you know when to come in. */
+/** Three dots that fill as an instrumental stretch runs out, so you know when to come in, then fade away as the singing starts. */
 @Composable
-private fun Interlude(active: Boolean, progress: () -> Float, long: Boolean, tint: Tint) {
+private fun Interlude(active: Boolean, over: Boolean, progress: () -> Float, long: Boolean, tint: Tint) {
     if (!long) { Spacer(Modifier.height(20.dp)); return }
-    Canvas(Modifier.padding(horizontal = 24.dp, vertical = 18.dp).size(72.dp, 14.dp).clip(CircleShape)) {
-        val p = if (active) progress() * 3 else 0f; val r = size.height / 2
+    val shown by animateFloatAsState(if (over) 0f else 1f, tween(450), label = "dots")
+    Canvas(Modifier.padding(horizontal = 24.dp, vertical = 18.dp).size(72.dp, 14.dp).graphicsLayer { alpha = shown; val s = .7f + .3f * shown; scaleX = s; scaleY = s }.clip(CircleShape)) {
+        val p = if (over) 3f else if (active) progress() * 3 else 0f; val r = size.height / 2
         for (i in 0..2) drawCircle(tint.ink.copy(alpha = .25f + .75f * (p - i).coerceIn(0f, 1f)), r * (.72f + .28f * (p - i).coerceIn(0f, 1f)), Offset(r + i * r * 3.4f, r))
     }
 }

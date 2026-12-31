@@ -9,7 +9,7 @@ An Android music player that streams from YouTube Music, with lyrics at the cent
 - **A seek bar made of the lyrics**: thick where there's singing, thin where there isn't. Drag it to see the words you'd land on.
 - **Sync your own lyrics**: tap along with the song, fix any line, then keep it or publish it to LRCLIB.
 - **Audio or video**: signed in with Google, a switch at the top of the player swaps a song for its music video and back, keeping your place. Videos are only ever streamed, up to 720p, or 480p on mobile data; downloads stay audio only. The picture isn't fetched while the player is closed or showing lyrics.
-- **Gapless**: songs that run into each other do, with no silence between them, streamed or downloaded. Not yet at Balanced quality, which can leave a very short gap.
+- **Gapless**: songs run straight into each other. The silence recorded at the start and end of a song is left out too; quiet parts inside a song aren't touched.
 - **Albums play the album**: YouTube Music lists the music video for many album songs. Nulltone swaps in the recording that's on the album.
 - **Comments**: what people said on YouTube, from the music video when there is one, with replies, Top and Newest. Read-only, and fetched without your account.
 - **Google sign-in, if you want it**: your YouTube Music playlists, albums, artists, likes and recommendations. You sign in on Google's own page, and the session stays in the phone's WebView, out of backups. Songs themselves are still fetched without the account.
@@ -64,7 +64,7 @@ NULLTONE_LIVE=1 ./gradlew :app:testDebugUnitTest   # also uses YouTube Music and
 | Google account | `data/Session.kt`, `data/Likes.kt`, `ui/SignIn.kt` |
 | Themes and glass | `ui/Palette.kt`, `ui/Glass.kt` |
 | Playback, cache, queue | `player/` |
-| Gapless playback | `player/Gapless.kt`, `data/Trim.kt` |
+| Gapless playback | `player/Gapless.kt`, `player/Edges.kt`, `data/Trim.kt` |
 | Comments | `data/Comments.kt`, `ui/CommentsView.kt` |
 | Downloads | `data/Downloads.kt` |
 | Lyrics parsing, sources, publishing | `lyrics/` |

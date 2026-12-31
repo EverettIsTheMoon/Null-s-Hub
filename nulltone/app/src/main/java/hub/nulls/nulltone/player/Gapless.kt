@@ -5,6 +5,7 @@ import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Metadata
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -14,19 +15,23 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.ForwardingExtractorOutput
+import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.mkv.MatroskaExtractor
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.text.SubtitleParser
 import java.nio.ByteBuffer
 
 // Audio is stored in fixed-size packets, so a song's file is always a little longer than the song. The
-// file says how much to leave out, but for Opus, YouTube's best, the player doesn't act on it, which puts
-// up to 20 ms of silence between songs that should run together. This does the trimming.
+// file says how much to leave out, but for the two kinds that YouTube sends the player doesn't act on
+// it, which puts up to 60 ms of silence between songs that should run together. This does the trimming.
 
 /** What to leave off the end of an Opus song. Only known once its last packet has been read, which is well before it's played. */
 class Tail : Metadata.Entry {
@@ -35,17 +40,52 @@ class Tail : Metadata.Entry {
     override fun toString() = "Tail($lastPacketUs, $spareNs)"
 }
 
+/** Samples to leave off the start and end of an AAC song. */
+data class Edges(val start: Int, val end: Int)
+
 @UnstableApi
 object Gapless {
     val extractors = ExtractorsFactory {
         DefaultExtractorsFactory().createExtractors().map {
             when (it) {
                 is MatroskaExtractor -> WebmSong()
+                is FragmentedMp4Extractor -> Mp4Song(it)
                 else -> it
             }
         }.toTypedArray()
     }
 
+    /**
+     * Reads the edit list at the front of a YouTube AAC file: how many samples to skip, and how many are
+     * real. [head] is the start of the file. Null when there's nothing to trim, or it's laid out in some other way.
+     */
+    fun edges(head: ByteArray): Edges? {
+        val b = ByteBuffer.wrap(head)
+        fun box(from: Int, to: Int, type: String): IntRange? {
+            var i = from
+            while (i + 8 <= to) {
+                val size = b.getInt(i); if (size < 8) return null
+                if (String(head, i + 4, 4, Charsets.ISO_8859_1) == type) return if (i + size <= head.size) i + 8..<i + size else null
+                if (size > to - i) return null
+                i += size
+            }
+            return null
+        }
+        fun inside(r: IntRange?, type: String) = r?.let { box(it.first, it.last + 1, type) }
+        val moov = box(0, head.size, "moov") ?: return null
+        val trak = inside(moov, "trak") ?: return null
+        val list = inside(inside(trak, "edts"), "elst") ?: return null
+        val media = inside(inside(trak, "mdia"), "mdhd") ?: return null
+        val movie = inside(moov, "mvhd") ?: return null
+        // Version 0 everywhere, with a single edit, is what YouTube writes.
+        if (head[list.first].toInt() != 0 || head[media.first].toInt() != 0 || head[movie.first].toInt() != 0 || b.getInt(list.first + 4) != 1) return null
+        val rate = b.getInt(media.first + 12); if (rate <= 0 || rate != b.getInt(movie.first + 12)) return null
+        val length = b.getInt(list.first + 8); val start = b.getInt(list.first + 12)
+        if (length <= 0 || start !in 0..8192) return null
+        return Edges(start, ((FRAME - (length.toLong() + start) % FRAME) % FRAME).toInt())
+    }
+
+    private const val FRAME = 1024L
 }
 
 /** Passes everything through, letting a subclass change the song's format and see each packet's time. */
@@ -85,16 +125,61 @@ private class WebmSong private constructor(private val inner: Reader) : Extracto
     private companion object { const val BLOCK_GROUP = 0xA0; const val DISCARD = 0x75A2 }
 }
 
-/** The usual players, with an audio one that stops each Opus song exactly where it ends. */
+@UnstableApi
+private class Mp4Song(private val inner: Extractor) : Extractor by inner {
+    private var edges: Edges? = null; private var looked = false
+    override fun getUnderlyingImplementation(): Extractor = inner.underlyingImplementation
+    override fun getSniffFailureDetails() = inner.sniffFailureDetails
+    override fun init(output: ExtractorOutput) = inner.init(object : ForwardingExtractorOutput(output) {
+        override fun track(id: Int, type: Int): TrackOutput = super.track(id, type).let { if (type != C.TRACK_TYPE_AUDIO) it else object : Watched(it) {
+            private var shiftUs = 0L
+            override fun change(format: Format): Format {
+                val e = edges ?: return format
+                if (format.sampleMimeType != "audio/mp4a-latm" || format.encoderDelay > 0 || format.encoderPadding > 0 || format.sampleRate <= 0) return format
+                shiftUs = e.start * 1_000_000L / format.sampleRate
+                return format.buildUpon().setEncoderDelay(e.start).setEncoderPadding(e.end).build()
+            }
+            // The skipped part is given times before zero, and anything before zero is dropped. Left like that, the start would be cut twice.
+            override fun moved(timeUs: Long) = timeUs + shiftUs
+        } }
+    })
+    override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
+        if (!looked && input.position == 0L) {
+            looked = true
+            val head = ByteArray(HEAD); var n = 0
+            input.resetPeekPosition()
+            while (n < HEAD) { val got = input.peek(head, n, HEAD - n); if (got == C.RESULT_END_OF_INPUT) break; n += got }
+            input.resetPeekPosition()
+            edges = Gapless.edges(head.copyOf(n))
+        }
+        return inner.read(input, seekPosition)
+    }
+    private companion object { const val HEAD = 4096 }
+}
+
+/** The usual players, with an audio one that starts and stops each song where its sound does. */
 @UnstableApi
 open class GaplessRenderers(context: Context) : DefaultRenderersFactory(context) {
     override fun buildAudioRenderers(context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean, audioSink: AudioSink, eventHandler: Handler, eventListener: AudioRendererEventListener, out: ArrayList<Renderer>) {
-        out += Song(context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink)
+        out += Song(context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, SilentEdges(audioSink))
     }
 
-    private class Song(context: Context, codecs: MediaCodecAdapter.Factory, selector: MediaCodecSelector, fallback: Boolean, handler: Handler, listener: AudioRendererEventListener, sink: AudioSink) :
+    private class Song(context: Context, codecs: MediaCodecAdapter.Factory, selector: MediaCodecSelector, fallback: Boolean, handler: Handler, listener: AudioRendererEventListener, private val sink: SilentEdges) :
         MediaCodecAudioRenderer(context, codecs, selector, fallback, handler, listener, sink) {
         private var trimmed: ByteBuffer? = null
+        /** Which song starts at which offset. */
+        private val songs = LinkedHashMap<Long, MediaSource.MediaPeriodId>()
+
+        override fun onStreamChanged(formats: Array<Format>, startPositionUs: Long, offsetUs: Long, mediaPeriodId: MediaSource.MediaPeriodId) {
+            songs[offsetUs] = mediaPeriodId; while (songs.size > 8) songs.remove(songs.keys.first())
+            super.onStreamChanged(formats, startPositionUs, offsetUs, mediaPeriodId)
+        }
+
+        private fun lengthUs(): Long {
+            val id = songs[outputStreamOffsetUs]?.periodUid ?: return C.TIME_UNSET
+            return if (timeline.getIndexOfPeriod(id) == C.INDEX_UNSET) C.TIME_UNSET else timeline.getPeriodByUid(id, period).durationUs
+        }
+        private val period = Timeline.Period()
 
         override fun processOutputBuffer(positionUs: Long, elapsedRealtimeUs: Long, codec: MediaCodecAdapter?, buffer: ByteBuffer?, bufferIndex: Int, bufferFlags: Int, sampleCount: Int, bufferPresentationTimeUs: Long, isDecodeOnlyBuffer: Boolean, isLastBuffer: Boolean, format: Format): Boolean {
             var skip = isDecodeOnlyBuffer
@@ -103,6 +188,7 @@ open class GaplessRenderers(context: Context) : DefaultRenderersFactory(context)
                 val spare = spareBytes(format, bufferPresentationTimeUs - outputStreamOffsetUs)
                 if (spare > 0) { trimmed = buffer; if (spare >= buffer.remaining()) skip = true else buffer.limit(buffer.limit() - spare) }
             }
+            sink.place(bufferPresentationTimeUs - outputStreamOffsetUs, lengthUs())
             val done = super.processOutputBuffer(positionUs, elapsedRealtimeUs, codec, buffer, bufferIndex, bufferFlags, sampleCount, bufferPresentationTimeUs, skip, isLastBuffer, format)
             if (done) trimmed = null
             return done

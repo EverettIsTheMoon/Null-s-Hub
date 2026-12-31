@@ -7,6 +7,7 @@ import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.*
 import hub.nulls.nulltone.data.Trim
+import hub.nulls.nulltone.player.Edges
 import hub.nulls.nulltone.player.Gapless
 import hub.nulls.nulltone.player.Tail
 import org.junit.Assert.*
@@ -45,12 +46,21 @@ class GaplessTest {
     private fun tone(name: String) = javaClass.getResource("/$name")!!.readBytes()
     private val Read.tail get() = format.metadata!!.let { m -> (0 until m.length()).firstNotNullOf { m[it] as? Tail } }
 
-    // The tone is exactly 30,000 samples long.
+    // Both tones are exactly 30,000 samples long.
     @Test fun knowsWhereAnOpusSongEnds() {
         val r = read(tone("tone.webm")); assertEquals(r.times.last(), r.tail.lastPacketUs)
         val spare = r.tail.spareNs * 48 / 1_000_000; assertEquals(30_000f, r.times.size * 960 - 312f - spare, 2f) // Milliseconds are rounded in the file.
         val f = File.createTempFile("tone", ".webm"); f.writeBytes(tone("tone.webm")); assertEquals("found from the end of the file as well", r.tail.spareNs, Trim.spareNs(f))
         f.writeBytes(tone("tone.webm").copyOf(3000)); assertEquals("cut short, so nothing is known", 0L, Trim.spareNs(f)); f.writeBytes(ByteArray(0)); assertEquals(0L, Trim.spareNs(f)); f.delete()
+    }
+
+    @Test fun trimsAnAacSongOnceAtEachEnd() {
+        val r = read(tone("tone.m4a")); assertEquals(1024, r.format.encoderDelay); assertEquals(30_000, r.times.size * 1024 - r.format.encoderDelay - r.format.encoderPadding)
+        assertEquals("nothing before zero, which would be dropped as well", 0, r.times[0]); assertEquals(1024_000_000 / 44_100, r.times[1], 1)
+        assertNull("not an mp4", Gapless.edges(tone("tone.webm").copyOf(4096))); assertNull(Gapless.edges(ByteArray(0))); assertNull(Gapless.edges(tone("tone.m4a").copyOf(200)))
+        // A later version of the box, or more than one edit, means something else.
+        val head = tone("tone.m4a").copyOf(4096); val at = String(head, Charsets.ISO_8859_1).indexOf("elst"); assertEquals(Edges(1024, r.format.encoderPadding), Gapless.edges(head))
+        assertNull(Gapless.edges(head.copyOf().also { it[at + 4] = 1 })); assertNull(Gapless.edges(head.copyOf().also { it[at + 11] = 2 }))
     }
 
     @Test fun marksConvertedSongs() {
@@ -63,3 +73,5 @@ class GaplessTest {
         }
     }
 }
+
+private fun assertEquals(want: Long, got: Long, slack: Long) = assertTrue("$got isn't $want", kotlin.math.abs(want - got) <= slack)
